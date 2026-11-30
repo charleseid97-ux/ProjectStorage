@@ -1481,6 +1481,26 @@
         <reevaluateOnChange>false</reevaluateOnChange>
     </fieldUpdates>
     <fieldUpdates>
+        <fullName>AgreementTechAPRequestFinalized</fullName>
+        <field>TECH_AgreementRequestFinalized__c</field>
+        <literalValue>1</literalValue>
+        <name>Agreement Tech AP Request Finalized</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Literal</operation>
+        <protected>false</protected>
+        <reevaluateOnChange>false</reevaluateOnChange>
+    </fieldUpdates>
+    <fieldUpdates>
+        <fullName>AgreementTechAPRequestReset</fullName>
+        <field>TECH_AgreementRequestFinalized__c</field>
+        <literalValue>0</literalValue>
+        <name>Agreement Tech AP Request Reset</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Literal</operation>
+        <protected>false</protected>
+        <reevaluateOnChange>false</reevaluateOnChange>
+    </fieldUpdates>
+    <fieldUpdates>
         <fullName>Agreement_Amendment_Approval_Complete</fullName>
         <field>Amendment_Approval_Status__c</field>
         <literalValue>Approved</literalValue>
@@ -2064,16 +2084,21 @@
     <rules>
         <fullName>Agreement Rule - End Date Reached</fullName>
         <active>true</active>
-        <criteriaItems>
-            <field>Convention__c.Status__c</field>
-            <operation>notEqual</operation>
-            <value>In Negotiation,Expired,Terminated,Change Requested,Pending Renewal,Change Renewal</value>
-        </criteriaItems>
-        <criteriaItems>
-            <field>Convention__c.ExpirationDate__c</field>
-            <operation>notEqual</operation>
-        </criteriaItems>
         <description>Rule to fire when the Agreement reaches the end date</description>
+        <formula>AND(
+    NOT(
+        OR(
+            ISPICKVAL(Status__c, &quot;In Negotiation&quot;),
+            ISPICKVAL(Status__c, &quot;Expired&quot;),
+            ISPICKVAL(Status__c, &quot;Terminated&quot;),
+            ISPICKVAL(Status__c, &quot;Change Requested&quot;),
+            ISPICKVAL(Status__c, &quot;Pending Renewal&quot;),
+            ISPICKVAL(Status__c, &quot;Change Renewal&quot;)
+        )
+    ),
+    NOT(ISBLANK(Grid__r.EndDate__c)),
+				Grid__r.EndDate__c &lt; TODAY()
+)</formula>
         <triggerType>onCreateOrTriggeringUpdate</triggerType>
         <workflowTimeTriggers>
             <actions>
