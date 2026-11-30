@@ -12,6 +12,11 @@ public with sharing class CaseWorkingHours {
 
     // BusinessHours.diff() returns milliseconds: divide by 60,000 to convert them into minutes
     private static final Long MS_TO_MINUTES = 1000 * 60;
+    // Case statuses tracked by the durations
+    private static final String STATUS_NEW = 'New';
+    private static final String STATUS_WORK_IN_PROGRESS = 'Work in progress';
+    private static final String STATUS_PREVIEW = 'Preview';
+    private static final String STATUS_VALIDATED = 'Validated';
 
     // Stamps the status dates, tracks the On Hold segments and calculates the phase durations (business minutes, minus the On Hold minutes of the phase)
     public static void durationCalculation(List<Case> newCases, Map<Id, Case> oldMap) {
@@ -22,9 +27,9 @@ public with sharing class CaseWorkingHours {
             Boolean statusChanged = oldC.Status != c.Status;
             // 1. Status date stamping
             if (statusChanged) {
-                if (c.Status == 'Work in progress') c.TECHWorkinProgressDate__c = System.now();
-                if (c.Status == 'Preview') c.TECHPreviewDate__c = System.now();
-                if (c.Status == 'Validated') c.ValidationDate__c = System.now();
+                if (c.Status == STATUS_WORK_IN_PROGRESS) c.TECHWorkinProgressDate__c = System.now();
+                if (c.Status == STATUS_PREVIEW) c.TECHPreviewDate__c = System.now();
+                if (c.Status == STATUS_VALIDATED) c.ValidationDate__c = System.now();
             }
             // 2. On Hold start
             if (oldC.On_Hold__c == false && c.On_Hold__c == true && isOnHoldEligibleStatus(c.Status)) startOnHold(c);
@@ -41,17 +46,17 @@ public with sharing class CaseWorkingHours {
             }
             // 5. Phase durations (Work in progress → Validated is used when Preview is skipped)
             if (statusChanged) {
-                setPhaseDuration(c, oldC, 'New', 'Work in progress', Case.TECHNewDate__c, Case.TECHWorkinProgressDate__c, Case.OnHoldNewDuration__c, Case.NewtoWorkinProgressDuration__c, bhId);
-                setPhaseDuration(c, oldC, 'Work in progress', 'Preview', Case.TECHWorkinProgressDate__c, Case.TECHPreviewDate__c, Case.OnHoldWIPDuration__c, Case.WorkinProgresstoPreviewDuration__c, bhId);
-                setPhaseDuration(c, oldC, 'Preview', 'Validated', Case.TECHPreviewDate__c, Case.ValidationDate__c, Case.OnHoldPreviewDuration__c, Case.PreviewtoValidationDuration__c, bhId);
-                setPhaseDuration(c, oldC, 'Work in progress', 'Validated', Case.TECHWorkinProgressDate__c, Case.ValidationDate__c, Case.OnHoldWIPDuration__c, Case.WorkProgresstoValidationDuration__c, bhId);
+                setPhaseDuration(c, oldC, STATUS_NEW, STATUS_WORK_IN_PROGRESS, Case.TECHNewDate__c, Case.TECHWorkinProgressDate__c, Case.OnHoldNewDuration__c, Case.NewtoWorkinProgressDuration__c, bhId);
+                setPhaseDuration(c, oldC, STATUS_WORK_IN_PROGRESS, STATUS_PREVIEW, Case.TECHWorkinProgressDate__c, Case.TECHPreviewDate__c, Case.OnHoldWIPDuration__c, Case.WorkinProgresstoPreviewDuration__c, bhId);
+                setPhaseDuration(c, oldC, STATUS_PREVIEW, STATUS_VALIDATED, Case.TECHPreviewDate__c, Case.ValidationDate__c, Case.OnHoldPreviewDuration__c, Case.PreviewtoValidationDuration__c, bhId);
+                setPhaseDuration(c, oldC, STATUS_WORK_IN_PROGRESS, STATUS_VALIDATED, Case.TECHWorkinProgressDate__c, Case.ValidationDate__c, Case.OnHoldWIPDuration__c, Case.WorkProgresstoValidationDuration__c, bhId);
             }
         }
     }
 
     // Statuses in which the On Hold time is tracked
     private static Boolean isOnHoldEligibleStatus(String status) {
-        return status == 'New' || status == 'Work in progress' || status == 'Preview' || status == 'Validated';
+        return status == STATUS_NEW || status == STATUS_WORK_IN_PROGRESS || status == STATUS_PREVIEW || status == STATUS_VALIDATED;
     }
 
     // Starts an On Hold segment for the Case's current status
@@ -70,10 +75,10 @@ public with sharing class CaseWorkingHours {
     private static void addOnHoldDuration(Case c, String status, Decimal holdMinutes) {
         if (holdMinutes == null || holdMinutes <= 0) return;
         addMinutes(c, Case.OnHoldDuration__c, holdMinutes);
-        if (status == 'New') addMinutes(c, Case.OnHoldNewDuration__c, holdMinutes);
-        if (status == 'Work in progress') addMinutes(c, Case.OnHoldWIPDuration__c, holdMinutes);
-        if (status == 'Preview') addMinutes(c, Case.OnHoldPreviewDuration__c, holdMinutes);
-        if (status == 'Validated') addMinutes(c, Case.OnHoldValidatedDuration__c, holdMinutes);
+        if (status == STATUS_NEW) addMinutes(c, Case.OnHoldNewDuration__c, holdMinutes);
+        if (status == STATUS_WORK_IN_PROGRESS) addMinutes(c, Case.OnHoldWIPDuration__c, holdMinutes);
+        if (status == STATUS_PREVIEW) addMinutes(c, Case.OnHoldPreviewDuration__c, holdMinutes);
+        if (status == STATUS_VALIDATED) addMinutes(c, Case.OnHoldValidatedDuration__c, holdMinutes);
     }
 
     // Adds minutes to a duration field, an empty field counting as 0
