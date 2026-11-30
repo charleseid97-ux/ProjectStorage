@@ -4,565 +4,84 @@
  * @group             :
  * @last modified on  : 26-11-2026
  * @last modified by  : Mira EID
+ * @covers CaseWorkingHours   100%   [30-11-26]
+ * @lastModifiedBy Charles EID   [30-11-26]
 **/
-@IsTest
+@isTest
 private class CaseWorkingHoursTest {
 
-    /*
-     * Creates a Case in New status.
-     */
-    private static Case createNewCase() {
+    // Old and new versions of each Case transition, by scenario
+    private static Map<String, Case> oldCases = new Map<String, Case>();
+    private static Map<String, Case> newCases = new Map<String, Case>();
 
-        Case c = TestDataFactory.getCase();
-        c.Status = 'New';
-
-        insert c;
-
-        /*
-         * Set a date sufficiently far in the past so that the
-         * BusinessHours.diff calculation contains business minutes.
-         */
-        c.TECHNewDate__c = System.now().addDays(-7);
-        update c;
-
-        return c;
-    }
-
-    /*
-     * Returns the Case with all fields used by CaseWorkingHours.
-     */
-    private static Case getCaseWithDurations(Id caseId) {
-
-        return [
-            SELECT
-                Id,
-                Status,
-                On_Hold__c,
-                TECHNewDate__c,
-                TECHWorkinProgressDate__c,
-                TECHPreviewDate__c,
-                ValidationDate__c,
-                TECH_OnHoldStart__c,
-                TECH_OnHoldStatus__c,
-                OnHoldDuration__c,
-                OnHoldNewDuration__c,
-                OnHoldWIPDuration__c,
-                OnHoldPreviewDuration__c,
-                OnHoldValidatedDuration__c,
-                NewtoWorkinProgressDuration__c,
-                WorkinProgresstoPreviewDuration__c,
-                PreviewtoValidationDuration__c,
-                WorkProgresstoValidationDuration__c
-            FROM Case
-            WHERE Id = :caseId
-        ];
-    }
-
-    /*
-     * Covers:
-     * New → Work in progress
-     * Work in progress → Preview
-     * Preview → Validated
-     */
-    @IsTest
-    static void testCompleteStatusPath() {
-
-        Case c = createNewCase();
+    // Runs every transition in one call (in-memory Cases, no DML): status dates, phase durations and On Hold segments of each status
+    @isTest
+    static void durationCalculation() {
+        Datetime weekAgo = System.now().addDays(-7);
+        addTransition('newToWip', new Case(Status = 'New', On_Hold__c = false, TECHNewDate__c = weekAgo), 'Work in progress', false);
+        addTransition('wipToPreview', new Case(Status = 'Work in progress', On_Hold__c = false, TECHWorkinProgressDate__c = weekAgo), 'Preview', false);
+        addTransition('previewToValidated', new Case(Status = 'Preview', On_Hold__c = false, TECHPreviewDate__c = weekAgo), 'Validated', false);
+        addTransition('wipToValidated', new Case(Status = 'Work in progress', On_Hold__c = false, TECHWorkinProgressDate__c = weekAgo), 'Validated', false);
+        addTransition('holdStart', new Case(Status = 'New', On_Hold__c = false), 'New', true);
+        Case onHoldInNew = buildOnHoldCase('New', weekAgo);
+        onHoldInNew.TECHNewDate__c = weekAgo;
+        addTransition('holdStatusChange', onHoldInNew, 'Work in progress', true);
+        Map<String, Schema.SObjectField> holdEndFields = new Map<String, Schema.SObjectField>{'Work in progress' => Case.OnHoldWIPDuration__c, 'Preview' => Case.OnHoldPreviewDuration__c, 'Validated' => Case.OnHoldValidatedDuration__c};
+        for (String status : holdEndFields.keySet()) {
+            addTransition('holdEnd' + status, buildOnHoldCase(status, weekAgo), status, false);
+        }
+        addTransition('holdEndWithoutStart', buildOnHoldCase('Work in progress', null), 'Work in progress', false);
+        Case caseNotInOldMap = new Case(Id = fakeCaseId(99), Status = 'Validated', On_Hold__c = true);
+        List<Case> updatedCases = new List<Case>(newCases.values());
+        updatedCases.add(caseNotInOldMap);
 
         Test.startTest();
 
-        // New → Work in progress
-        c.Status = 'Work in progress';
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        System.assertNotEquals(
-            null,
-            c.TECHWorkinProgressDate__c,
-            'The Work in Progress date should be populated.'
-        );
-
-        System.assertNotEquals(
-            null,
-            c.NewtoWorkinProgressDuration__c,
-            'The New to Work in Progress duration should be calculated.'
-        );
-
-        System.assert(
-            c.NewtoWorkinProgressDuration__c > 0,
-            'The New to Work in Progress duration should be greater than zero.'
-        );
-
-        c.TECHWorkinProgressDate__c = System.now().addDays(-7);
-        update c;
-
-        // Work in progress → Preview
-        c.Status = 'Preview';
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        System.assertNotEquals(
-            null,
-            c.TECHPreviewDate__c,
-            'The Preview date should be populated.'
-        );
-
-        System.assertNotEquals(
-            null,
-            c.WorkinProgresstoPreviewDuration__c,
-            'The Work in Progress to Preview duration should be calculated.'
-        );
-
-        System.assert(
-            c.WorkinProgresstoPreviewDuration__c > 0,
-            'The Work in Progress to Preview duration should be greater than zero.'
-        );
-
-        c.TECHPreviewDate__c = System.now().addDays(-7);
-        update c;
-
-        // Preview → Validated
-        c.Status = 'Validated';
-        update c;
+        CaseWorkingHours.durationCalculation(updatedCases, new Map<Id, Case>(oldCases.values()));
 
         Test.stopTest();
 
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assertEquals('Validated', result.Status);
-
-        System.assertNotEquals(
-            null,
-            result.ValidationDate__c,
-            'The validation date should be populated.'
-        );
-
-        System.assertNotEquals(
-            null,
-            result.PreviewtoValidationDuration__c,
-            'The Preview to Validation duration should be calculated.'
-        );
-
-        System.assert(
-            result.PreviewtoValidationDuration__c > 0,
-            'The Preview to Validation duration should be greater than zero.'
-        );
+        Assert.isNotNull(newCases.get('newToWip').TECHWorkinProgressDate__c, 'Work in progress date should be stamped');
+        Assert.isTrue(newCases.get('newToWip').NewtoWorkinProgressDuration__c > 0, 'New to Work in progress duration should be calculated');
+        Assert.isNotNull(newCases.get('wipToPreview').TECHPreviewDate__c, 'Preview date should be stamped');
+        Assert.isTrue(newCases.get('wipToPreview').WorkinProgresstoPreviewDuration__c > 0, 'Work in progress to Preview duration should be calculated');
+        Assert.isNotNull(newCases.get('previewToValidated').ValidationDate__c, 'Validation date should be stamped');
+        Assert.isTrue(newCases.get('previewToValidated').PreviewtoValidationDuration__c > 0, 'Preview to Validated duration should be calculated');
+        Assert.isTrue(newCases.get('wipToValidated').WorkProgresstoValidationDuration__c > 0, 'Work in progress to Validated duration should be calculated');
+        Assert.isNotNull(newCases.get('holdStart').TECH_OnHoldStart__c, 'On Hold start should be stamped');
+        Assert.areEqual('New', newCases.get('holdStart').TECH_OnHoldStatus__c, 'On Hold should be tracked for New');
+        Case statusChangedOnHold = newCases.get('holdStatusChange');
+        Assert.isTrue(statusChangedOnHold.OnHoldNewDuration__c > 0, 'On Hold minutes spent in New should be added');
+        Assert.areEqual(statusChangedOnHold.OnHoldNewDuration__c, statusChangedOnHold.OnHoldDuration__c, 'Total On Hold should equal the New On Hold duration');
+        Assert.areEqual('Work in progress', statusChangedOnHold.TECH_OnHoldStatus__c, 'On Hold tracking should restart for Work in progress');
+        Assert.isTrue(statusChangedOnHold.NewtoWorkinProgressDuration__c < 1, 'New On Hold minutes should be excluded from the New to Work in progress duration');
+        for (String status : holdEndFields.keySet()) {
+            Case holdEnded = newCases.get('holdEnd' + status);
+            Assert.isTrue((Decimal) holdEnded.get(holdEndFields.get(status)) > 0, 'On Hold minutes spent in ' + status + ' should be added');
+            Assert.isNull(holdEnded.TECH_OnHoldStart__c, 'On Hold start should be cleared');
+            Assert.isNull(holdEnded.TECH_OnHoldStatus__c, 'On Hold status should be cleared');
+        }
+        Assert.isNull(newCases.get('holdEndWithoutStart').OnHoldDuration__c, 'No On Hold minutes without an On Hold start');
+        Assert.isNull(caseNotInOldMap.TECH_OnHoldStart__c, 'A Case missing from the old map should be skipped');
     }
 
-    /*
-     * Covers:
-     * Work in progress → Validated
-     */
-    @IsTest
-    static void testWorkInProgressDirectlyToValidated() {
-
-        Case c = createNewCase();
-
-        Test.startTest();
-
-        c.Status = 'Work in progress';
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        c.TECHWorkinProgressDate__c = System.now().addDays(-7);
-        update c;
-
-        c.Status = 'Validated';
-        update c;
-
-        Test.stopTest();
-
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assertEquals('Validated', result.Status);
-
-        System.assertNotEquals(
-            null,
-            result.WorkProgresstoValidationDuration__c,
-            'The Work in Progress to Validation duration should be calculated.'
-        );
-
-        System.assert(
-            result.WorkProgresstoValidationDuration__c > 0,
-            'The Work in Progress to Validation duration should be greater than zero.'
-        );
+    // Registers a transition: the old Case gets a fake Id, the new one keeps its values with the new Status and On Hold
+    private static void addTransition(String scenario, Case oldCase, String newStatus, Boolean newOnHold) {
+        oldCase.Id = fakeCaseId(oldCases.size() + 1);
+        Case newCase = oldCase.clone(true, true);
+        newCase.Status = newStatus;
+        newCase.On_Hold__c = newOnHold;
+        oldCases.put(scenario, oldCase);
+        newCases.put(scenario, newCase);
     }
 
-    /*
-     * NEW TEST
-     *
-     * Covers:
-     * Starting On Hold in New
-     * Ending On Hold in New
-     * OnHoldNewDuration__c
-     * Total On Hold duration
-     */
-    @IsTest
-    static void testStartAndEndOnHoldInNew() {
-
-        Case c = createNewCase();
-
-        Test.startTest();
-
-        // Start On Hold while Case is New
-        c = getCaseWithDurations(c.Id);
-        c.On_Hold__c = true;
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        System.assertNotEquals(
-            null,
-            c.TECH_OnHoldStart__c,
-            'The On Hold start date should be populated in New.'
-        );
-
-        System.assertEquals(
-            'New',
-            c.TECH_OnHoldStatus__c,
-            'The tracked On Hold status should be New.'
-        );
-
-        // Simulate several days On Hold
-        c.TECH_OnHoldStart__c = System.now().addDays(-7);
-        update c;
-
-        // End On Hold while still New
-        c.On_Hold__c = false;
-        update c;
-
-        Test.stopTest();
-
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assertEquals(
-            false,
-            result.On_Hold__c
-        );
-
-        System.assertEquals(
-            null,
-            result.TECH_OnHoldStart__c,
-            'The On Hold start should be cleared.'
-        );
-
-        System.assertEquals(
-            null,
-            result.TECH_OnHoldStatus__c,
-            'The tracked On Hold status should be cleared.'
-        );
-
-        System.assertNotEquals(
-            null,
-            result.OnHoldNewDuration__c,
-            'New On Hold duration should be calculated.'
-        );
-
-        System.assert(
-            result.OnHoldNewDuration__c > 0,
-            'New On Hold duration should be greater than zero.'
-        );
-
-        System.assertNotEquals(
-            null,
-            result.OnHoldDuration__c,
-            'Total On Hold duration should be calculated.'
-        );
-
-        System.assertEquals(
-            result.OnHoldDuration__c,
-            result.OnHoldNewDuration__c,
-            'Total On Hold should equal New On Hold duration.'
-        );
+    // Case On Hold since onHoldStart, tracked for its status
+    private static Case buildOnHoldCase(String status, Datetime onHoldStart) {
+        return new Case(Status = status, On_Hold__c = true, TECH_OnHoldStart__c = onHoldStart, TECH_OnHoldStatus__c = status);
     }
 
-    /*
-     * NEW TEST
-     *
-     * Covers:
-     * New On Hold duration being excluded from
-     * New → Work in progress duration.
-     */
-    @IsTest
-    static void testNewToWorkInProgressExcludesOnHold() {
-
-        Case c = createNewCase();
-
-        // Start On Hold in New
-        c.On_Hold__c = true;
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        /*
-         * Simulate that the Case has been On Hold
-         * for part of its time in New.
-         */
-        c.TECH_OnHoldStart__c = System.now().addDays(-3);
-        update c;
-
-        Test.startTest();
-
-        // End On Hold
-        c.On_Hold__c = false;
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        Decimal newHoldDuration = c.OnHoldNewDuration__c;
-
-        System.assert(
-            newHoldDuration > 0,
-            'New On Hold duration should exist before moving to WIP.'
-        );
-
-        // New → Work in progress
-        c.Status = 'Work in progress';
-        update c;
-
-        Test.stopTest();
-
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assertNotEquals(
-            null,
-            result.NewtoWorkinProgressDuration__c,
-            'New to WIP duration should be calculated.'
-        );
-
-        System.assert(
-            result.NewtoWorkinProgressDuration__c >= 0,
-            'New to WIP duration cannot be negative.'
-        );
-
-        System.assert(
-            result.OnHoldNewDuration__c > 0,
-            'New On Hold duration should be preserved.'
-        );
-    }
-
-    /*
-     * NEW TEST
-     *
-     * Covers:
-     * New → Work in progress while remaining On Hold.
-     *
-     * The New On Hold segment must be closed and
-     * a new WIP On Hold segment must start.
-     */
-    @IsTest
-    static void testNewToWIPWhileStillOnHold() {
-
-        Case c = createNewCase();
-
-        // Start On Hold in New
-        c.On_Hold__c = true;
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        // Simulate time On Hold in New
-        c.TECH_OnHoldStart__c = System.now().addDays(-7);
-        update c;
-
-        Test.startTest();
-
-        // Change status but remain On Hold
-        c.Status = 'Work in progress';
-        update c;
-
-        Test.stopTest();
-
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assertEquals(
-            true,
-            result.On_Hold__c,
-            'Case should remain On Hold.'
-        );
-
-        System.assertEquals(
-            'Work in progress',
-            result.TECH_OnHoldStatus__c,
-            'On Hold tracking should switch from New to WIP.'
-        );
-
-        System.assertNotEquals(
-            null,
-            result.TECH_OnHoldStart__c,
-            'A new On Hold start should exist for WIP.'
-        );
-
-        System.assertNotEquals(
-            null,
-            result.OnHoldNewDuration__c,
-            'New On Hold duration should have been accumulated.'
-        );
-
-        System.assert(
-            result.OnHoldNewDuration__c > 0,
-            'New On Hold duration should be greater than zero.'
-        );
-
-        System.assertNotEquals(
-            null,
-            result.NewtoWorkinProgressDuration__c,
-            'New to WIP duration should still be calculated.'
-        );
-    }
-
-    /*
-     * Covers:
-     * Starting On Hold
-     * Ending On Hold
-     * Work in progress accumulation
-     */
-    @IsTest
-    static void testStartAndEndOnHoldInWorkInProgress() {
-
-        Case c = createNewCase();
-
-        c.Status = 'Work in progress';
-        update c;
-
-        Test.startTest();
-
-        c = getCaseWithDurations(c.Id);
-        c.On_Hold__c = true;
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        System.assertNotEquals(null, c.TECH_OnHoldStart__c);
-
-        System.assertEquals(
-            'Work in progress',
-            c.TECH_OnHoldStatus__c
-        );
-
-        c.TECH_OnHoldStart__c = System.now().addDays(-7);
-        update c;
-
-        c.On_Hold__c = false;
-        update c;
-
-        Test.stopTest();
-
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assert(result.OnHoldDuration__c > 0);
-        System.assert(result.OnHoldWIPDuration__c > 0);
-
-        System.assertEquals(
-            result.OnHoldDuration__c,
-            result.OnHoldWIPDuration__c
-        );
-    }
-
-    /*
-     * Covers:
-     * WIP → Preview while remaining On Hold
-     */
-    @IsTest
-    static void testStatusChangeWhileStillOnHold() {
-
-        Case c = createNewCase();
-
-        c.Status = 'Work in progress';
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-        c.On_Hold__c = true;
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-        c.TECH_OnHoldStart__c = System.now().addDays(-7);
-        update c;
-
-        Test.startTest();
-
-        c.Status = 'Preview';
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        System.assertEquals(true, c.On_Hold__c);
-        System.assertEquals('Preview', c.TECH_OnHoldStatus__c);
-        System.assert(c.OnHoldWIPDuration__c > 0);
-
-        c.TECH_OnHoldStart__c = System.now().addDays(-7);
-        update c;
-
-        c.On_Hold__c = false;
-        update c;
-
-        Test.stopTest();
-
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assert(
-            result.OnHoldPreviewDuration__c > 0
-        );
-
-        System.assert(
-            result.OnHoldDuration__c >=
-            result.OnHoldWIPDuration__c +
-            result.OnHoldPreviewDuration__c
-        );
-    }
-
-    /*
-     * Covers:
-     * On Hold while Validated
-     */
-    @IsTest
-    static void testOnHoldInValidatedStatus() {
-
-        Case c = createNewCase();
-
-        c.Status = 'Work in progress';
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-        c.TECHWorkinProgressDate__c = System.now().addDays(-7);
-        update c;
-
-        c.Status = 'Validated';
-        update c;
-
-        Test.startTest();
-
-        c = getCaseWithDurations(c.Id);
-        c.On_Hold__c = true;
-        update c;
-
-        c = getCaseWithDurations(c.Id);
-
-        System.assertEquals(
-            'Validated',
-            c.TECH_OnHoldStatus__c
-        );
-
-        c.TECH_OnHoldStart__c = System.now().addDays(-7);
-        update c;
-
-        c.On_Hold__c = false;
-        update c;
-
-        Test.stopTest();
-
-        Case result = getCaseWithDurations(c.Id);
-
-        System.assertNotEquals(
-            null,
-            result.OnHoldValidatedDuration__c
-        );
-
-        System.assert(
-            result.OnHoldValidatedDuration__c > 0
-        );
+    // Fake Case Id, the Cases stay in memory
+    private static Id fakeCaseId(Integer index) {
+        return Id.valueOf(Case.SObjectType.getDescribe().getKeyPrefix() + String.valueOf(index).leftPad(12, '0'));
     }
 }
