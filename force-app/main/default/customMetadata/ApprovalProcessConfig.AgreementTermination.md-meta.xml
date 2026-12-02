@@ -3,12 +3,20 @@
     <label>Agreement Termination</label>
     <protected>false</protected>
     <values>
+        <field>EntryCriteria__c</field>
+        <value xsi:type="xsd:string">AND(OR(RecordType.DeveloperName = &apos;Agreement&apos;, RecordType.DeveloperName = &apos;Sub_distributor_Agreement&apos;, RecordType.DeveloperName = &apos;Institutional_Agreement&apos;), NOT(ISBLANK(Termination_Description__c)))</value>
+    </values>
+    <values>
         <field>InboxDisplayFields__c</field>
         <value xsi:type="xsd:string">ConventionName__c</value>
     </values>
     <values>
         <field>ObjectType__c</field>
         <value xsi:type="xsd:string">Convention__c</value>
+    </values>
+    <values>
+        <field>SubmitPermission__c</field>
+        <value xsi:type="xsd:string">SubmitAgreementTermination</value>
     </values>
     <values>
         <field>TargetLabelFieldApiName__c</field>

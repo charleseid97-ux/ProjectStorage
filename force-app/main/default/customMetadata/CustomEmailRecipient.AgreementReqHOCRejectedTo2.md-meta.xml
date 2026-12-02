@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Agreement Req - HOC Reje - To - HOC</label>
+    <protected>false</protected>
+    <values>
+        <field>Condition__c</field>
+        <value xsi:type="xsd:string">AND(OR(RecordType.DeveloperName = &apos;Request_Agreement_Full&apos;, RecordType.DeveloperName = &apos;Sub_distributor_Agreement_Request_Full&apos;), OR(Business_Region__c = &apos;BP_BE&apos;, Business_Region__c = &apos;BP_LU&apos;, Business_Region__c = &apos;BP_NL&apos;, Business_Region__c = &apos;BP_NO&apos;))</value>
+    </values>
+    <values>
+        <field>CustomEmailAlert__c</field>
+        <value xsi:type="xsd:string">AgreementReqHOCRejected</value>
+    </values>
+    <values>
+        <field>IsActive__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>SendAs__c</field>
+        <value xsi:type="xsd:string">To</value>
+    </values>
+    <values>
+        <field>Type__c</field>
+        <value xsi:type="xsd:string">RecordField</value>
+    </values>
+    <values>
+        <field>Value__c</field>
+        <value xsi:type="xsd:string">HOC_Email_Address__c</value>
+    </values>
+</CustomMetadata>

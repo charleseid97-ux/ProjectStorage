@@ -2,33 +2,123 @@
 <Package xmlns="http://soap.sforce.com/2006/04/metadata">
     <types>
         <members>AgreementHOCApproverResolver</members>
+        <members>AgreementTest</members>
         <members>AgreementTopManagementApproverResolver</members>
+        <members>AgreementTriggerHandler</members>
+        <members>CustomApprovalHistoryController</members>
+        <members>CustomApprovalHistoryControllerTest</members>
+        <members>CustomApprovalHistoryUtility</members>
+        <members>CustomApprovalHistoryUtilityTest</members>
+        <members>CustomApprovalInboxControllerTest</members>
+        <members>CustomApprovalLockUtility</members>
+        <members>CustomApprovalLockUtilityTest</members>
+        <members>CustomApprovalTriggerHandler</members>
+        <members>DisclaimerTriggerHandler</members>
+        <members>DisclaimerTriggerHandlerTest</members>
+        <members>EmailService</members>
+        <members>EmailServiceTest</members>
+        <members>GridBuilderController</members>
+        <members>GridBuilderControllerTest</members>
+        <members>GridStandardApprovalMirrorQueueable</members>
+        <members>GridTriggerHandler</members>
+        <members>GridUtility</members>
+        <members>SM034_AgreementService</members>
+        <members>Utils</members>
+        <members>Utils_Test</members>
         <name>ApexClass</name>
     </types>
     <types>
-        <members>conventionSubmitAgreementTermination</members>
-        <members>conventionSubmitForApproval</members>
-        <name>LightningComponentBundle</name>
+        <members>CustomApprovalTrigger</members>
+        <name>ApexTrigger</name>
     </types>
     <types>
-        <members>Convention__c.SubmitAgreementTermination</members>
-        <members>Convention__c.SubmitForApproval</members>
-        <name>QuickAction</name>
+        <members>CustomApproval_AlreadyPending</members>
+        <members>CustomApproval_EntryCriteriaNotMet</members>
+        <members>CustomApproval_SubmitPermissionMissing</members>
+        <name>CustomLabel</name>
     </types>
     <types>
         <members>ApprovalActionConfig.AgreementReqApproval_ComplApproval</members>
         <members>ApprovalActionConfig.AgreementReqApproval_DCODOApproval</members>
         <members>ApprovalActionConfig.AgreementReqApproval_FinalApproval</members>
-        <members>ApprovalActionConfig.AgreementReqApproval_FinalRejection</members>
         <members>ApprovalActionConfig.AgreementReqApproval_HOCApproval</members>
         <members>ApprovalActionConfig.AgreementReqApproval_InitSubmission</members>
         <members>ApprovalActionConfig.AgreementReqApproval_Recall</members>
+        <members>ApprovalActionConfig.AgreementReqComplApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqComplPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementReqComplRejectedApprStatus</members>
+        <members>ApprovalActionConfig.AgreementReqComplRejectedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqComplRejectedISApproved</members>
+        <members>ApprovalActionConfig.AgreementReqComplRejectedStatus</members>
+        <members>ApprovalActionConfig.AgreementReqDCOApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqDCODOISApproved</members>
+        <members>ApprovalActionConfig.AgreementReqDCODOPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementReqDCOLegalNotifEmail</members>
+        <members>ApprovalActionConfig.AgreementReqDCORejectedApprStatus</members>
+        <members>ApprovalActionConfig.AgreementReqDCORejectedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqDCORejectedISApproved</members>
+        <members>ApprovalActionConfig.AgreementReqDCORejectedStatus</members>
+        <members>ApprovalActionConfig.AgreementReqFinalRTInvestor</members>
+        <members>ApprovalActionConfig.AgreementReqFinalStatusInvestor</members>
+        <members>ApprovalActionConfig.AgreementReqHOCApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqHOCPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementReqHOCRejectedApprStatus</members>
+        <members>ApprovalActionConfig.AgreementReqHOCRejectedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqHOCRejectedISApproved</members>
+        <members>ApprovalActionConfig.AgreementReqHOCRejectedStatus</members>
+        <members>ApprovalActionConfig.AgreementReqISApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqISApprovedLegalEmail</members>
+        <members>ApprovalActionConfig.AgreementReqLegalPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementReqSubmittedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtEntryStatus</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtRejectedApprStatus</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtRejectedEmail</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtRejectedISApproved</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtRejectedStatus</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtRTIntermediary</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtRTInvestor</members>
+        <members>ApprovalActionConfig.AgreementReqTopMngtRTSubDistributor</members>
+        <members>ApprovalActionConfig.AgreementTermHOCApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementTermHOCApprovedNotifEmail</members>
+        <members>ApprovalActionConfig.AgreementTermHOCPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementTermHOCRejectedEmail</members>
         <members>ApprovalActionConfig.AgreementTermination_FinalApproval</members>
         <members>ApprovalActionConfig.AgreementTermination_FinalRejection</members>
         <members>ApprovalActionConfig.AgreementTermination_HOCApproval</members>
-        <members>ApprovalActionConfig.AgreementTermination_InitSubmission</members>
         <members>ApprovalActionConfig.AgreementTermination_Recall</members>
         <members>ApprovalActionConfig.AgreementTermination_TopMgtApproval</members>
+        <members>ApprovalActionConfig.AgreementTerminationLegalEntryStatus</members>
+        <members>ApprovalActionConfig.AgreementTerminationPendingStatus</members>
+        <members>ApprovalActionConfig.AgreementTermLegalApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementTermLegalPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementTermLegalRejectedEmail</members>
+        <members>ApprovalActionConfig.AgreementTermTopMngtApprovedEmail</members>
+        <members>ApprovalActionConfig.AgreementTermTopMngtApprovedNotif</members>
+        <members>ApprovalActionConfig.AgreementTermTopMngtPendingEmail</members>
+        <members>ApprovalActionConfig.AgreementTermTopMngtRejectedEmail</members>
+        <members>ApprovalActionConfig.DisclaimerAppr_FinalApprovalUpdate</members>
+        <members>ApprovalActionConfig.DisclaimerAppr_FinalRejectionUpdate</members>
+        <members>ApprovalActionConfig.DisclaimerAppr_InitSubmissionUpdate</members>
+        <members>ApprovalActionConfig.DisclaimerAppr_RecallUpdate</members>
+        <members>ApprovalActionConfig.GridAmendment_DCODOApprovalAlert</members>
+        <members>ApprovalActionConfig.GridAmendment_FinalApproval</members>
+        <members>ApprovalActionConfig.GridAmendment_FinalRejection</members>
+        <members>ApprovalActionConfig.GridAmendment_HOCApprovalAlert</members>
+        <members>ApprovalActionConfig.GridAmendment_InitialAgreementUpdate</members>
+        <members>ApprovalActionConfig.GridAmendment_InitialSubmissionAlert</members>
+        <members>ApprovalActionConfig.GridAmendment_InitialUpdate</members>
+        <members>ApprovalActionConfig.GridAmendment_Recall</members>
+        <members>ApprovalActionConfig.GridAmendment_TopMngtApprovalAlert</members>
+        <members>ApprovalActionConfig.GridAmendmentDCODORejection</members>
+        <members>ApprovalActionConfig.GridAmendmentHOCRejection</members>
+        <members>ApprovalLockConfig.AgreementRequestApprovalLock</members>
+        <members>ApprovalLockConfig.AgreementTerminationLock</members>
+        <members>ApprovalLockConfig.DisclaimerApprovalLock</members>
+        <members>ApprovalLockConfig.Grid</members>
+        <members>ApprovalLockFieldExemptionConfig.AgreementRequestLockApprovers</members>
+        <members>ApprovalLockFieldExemptionConfig.AgreementTerminationLockApprovers</members>
         <members>ApprovalProcessConfig.AgreementRequestApproval</members>
         <members>ApprovalProcessConfig.AgreementTermination</members>
         <members>ApprovalStepApproverConfig.AgreementRequestApproval_Compliance</members>
@@ -48,7 +138,141 @@
         <members>ApprovalStepConfig.AgreementTermination_HOC</members>
         <members>ApprovalStepConfig.AgreementTermination_Legal</members>
         <members>ApprovalStepConfig.AgreementTermination_TopMngt</members>
+        <members>CustomEmailAlert.AgreementLegalNotification</members>
+        <members>CustomEmailAlert.AgreementReqComplianceApproved</members>
+        <members>CustomEmailAlert.AgreementReqComplianceRejected</members>
+        <members>CustomEmailAlert.AgreementReqDCOApproved</members>
+        <members>CustomEmailAlert.AgreementReqDCORejected</members>
+        <members>CustomEmailAlert.AgreementReqHOCApproved</members>
+        <members>CustomEmailAlert.AgreementReqHOCRejected</members>
+        <members>CustomEmailAlert.AgreementReqISApproved</members>
+        <members>CustomEmailAlert.AgreementReqPendingApproval</members>
+        <members>CustomEmailAlert.AgreementReqSubmitted</members>
+        <members>CustomEmailAlert.AgreementReqTopMngtApproved</members>
+        <members>CustomEmailAlert.AgreementReqTopMngtRejected</members>
+        <members>CustomEmailAlert.AgreementTermHOCApproved</members>
+        <members>CustomEmailAlert.AgreementTermHOCRejected</members>
+        <members>CustomEmailAlert.AgreementTermLegalApproved</members>
+        <members>CustomEmailAlert.AgreementTermLegalRejected</members>
+        <members>CustomEmailAlert.AgreementTermPendingApproval</members>
+        <members>CustomEmailAlert.AgreementTermPendingNotification</members>
+        <members>CustomEmailAlert.AgreementTermTopMngtApproved</members>
+        <members>CustomEmailAlert.AgreementTermTopMngtRejected</members>
+        <members>CustomEmailAlert.GridAmendmentPendingApproval</members>
+        <members>CustomEmailRecipient.AgreementLegalNotificationTo1</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceApprovedTo3</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceApprovedTo4</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceRejectedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceRejectedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceRejectedTo3</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceRejectedTo4</members>
+        <members>CustomEmailRecipient.AgreementReqComplianceRejectedTo5</members>
+        <members>CustomEmailRecipient.AgreementReqDCOApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqDCOApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqDCOApprovedTo3</members>
+        <members>CustomEmailRecipient.AgreementReqDCOApprovedTo4</members>
+        <members>CustomEmailRecipient.AgreementReqDCORejectedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqDCORejectedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqHOCApprovedCc1</members>
+        <members>CustomEmailRecipient.AgreementReqHOCApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqHOCApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqHOCRejectedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqHOCRejectedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqISApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqISApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqISApprovedTo3</members>
+        <members>CustomEmailRecipient.AgreementReqISApprovedTo4</members>
+        <members>CustomEmailRecipient.AgreementReqSubmittedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedCc1</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedTo3</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedTo4</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedTo5</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedTo6</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtApprovedTo7</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtRejectedTo1</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtRejectedTo2</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtRejectedTo3</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtRejectedTo4</members>
+        <members>CustomEmailRecipient.AgreementReqTopMngtRejectedTo5</members>
+        <members>CustomEmailRecipient.AgreementTermHOCApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementTermHOCApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementTermHOCRejectedTo1</members>
+        <members>CustomEmailRecipient.AgreementTermLegalApprovedCc1</members>
+        <members>CustomEmailRecipient.AgreementTermLegalApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementTermLegalApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementTermLegalApprovedTo3</members>
+        <members>CustomEmailRecipient.AgreementTermLegalApprovedTo4</members>
+        <members>CustomEmailRecipient.AgreementTermLegalApprovedTo5</members>
+        <members>CustomEmailRecipient.AgreementTermLegalApprovedTo6</members>
+        <members>CustomEmailRecipient.AgreementTermLegalRejectedCc1</members>
+        <members>CustomEmailRecipient.AgreementTermLegalRejectedTo1</members>
+        <members>CustomEmailRecipient.AgreementTermLegalRejectedTo2</members>
+        <members>CustomEmailRecipient.AgreementTermLegalRejectedTo3</members>
+        <members>CustomEmailRecipient.AgreementTermLegalRejectedTo4</members>
+        <members>CustomEmailRecipient.AgreementTermLegalRejectedTo5</members>
+        <members>CustomEmailRecipient.AgreementTermPendingNotificationCc1</members>
+        <members>CustomEmailRecipient.AgreementTermPendingNotificationTo1</members>
+        <members>CustomEmailRecipient.AgreementTermTopMngtApprovedTo1</members>
+        <members>CustomEmailRecipient.AgreementTermTopMngtApprovedTo2</members>
+        <members>CustomEmailRecipient.AgreementTermTopMngtRejectedCc1</members>
+        <members>CustomEmailRecipient.AgreementTermTopMngtRejectedTo1</members>
+        <members>CustomEmailRecipient.AgreementTermTopMngtRejectedTo2</members>
+        <members>CustomEmailRecipient.AgreementTermTopMngtRejectedTo3</members>
+        <members>CustomEmailRecipient.AgreementTermTopMngtRejectedTo4</members>
+        <members>CustomEmailRecipient.GridAmendmentPendingApprovalTo1</members>
+        <members>CustomEmailRecipient.GridAmendmentPendingApprovalTo2</members>
         <name>CustomMetadata</name>
+    </types>
+    <types>
+        <members>ApprovalActionConfig__mdt</members>
+        <members>ApprovalLockConfig__mdt</members>
+        <members>ApprovalLockFieldExemptionConfig__mdt</members>
+        <members>ApprovalProcessConfig__mdt</members>
+        <members>ApprovalStepConfig__mdt</members>
+        <name>CustomObject</name>
+    </types>
+    <types>
+        <members>SubmitAgreementRequestApproval</members>
+        <members>SubmitAgreementTermination</members>
+        <name>CustomPermission</name>
+    </types>
+    <types>
+        <members>AgreementApprovalTemplates</members>
+        <members>AgreementApprovalTemplates/AgreementLegalNotification</members>
+        <members>AgreementApprovalTemplates/AgreementRequestApprovalChange</members>
+        <members>AgreementApprovalTemplates/AgreementRequestApprovalRejected</members>
+        <members>AgreementApprovalTemplates/AgreementRequestPendingApproval</members>
+        <members>AgreementApprovalTemplates/AgreementTerminationApprovalChange</members>
+        <members>AgreementApprovalTemplates/AgreementTerminationApprovalRejected</members>
+        <members>AgreementApprovalTemplates/AgreementTerminationPendingApproval</members>
+        <name>EmailTemplate</name>
+    </types>
+    <types>
+        <members>ApprovalActionConfig__mdt-Approval Action Config Layout</members>
+        <members>ApprovalLockConfig__mdt-Approval Lock Config Layout</members>
+        <members>ApprovalProcessConfig__mdt-Approval Process Config Layout</members>
+        <members>ApprovalStepConfig__mdt-Approval Step Config Layout</members>
+        <name>Layout</name>
+    </types>
+    <types>
+        <members>conventionSubmitAgreementTermination</members>
+        <members>conventionSubmitForApproval</members>
+        <members>customApprovalHistory</members>
+        <name>LightningComponentBundle</name>
+    </types>
+    <types>
+        <members>Convention__c.SubmitAgreementTermination</members>
+        <members>Convention__c.SubmitForApproval</members>
+        <name>QuickAction</name>
+    </types>
+    <types>
+        <members>Convention__c.Agreement IS Approved email sends</members>
+        <members>Convention__c.Agreement Set Approval Status HoS</members>
+        <name>WorkflowRule</name>
     </types>
     <version>66.0</version>
 </Package>

@@ -3,9 +3,11 @@
  *              On ApprovalStatus__c changes, mirrors the new status onto the linked Agreement's
  *              Amendment_Approval_Status__c (+ Grid_Request_Approved__c for final approval),
  *              which fires the Agreement trigger → handleTimelineTransitions Branches A/B/C.
+ *              Before update: the approval lock (CustomApprovalLockUtility).
  * @author Charles EID
  * @testClass GridLifecycleTest
- * @coverage 91%   [29-09-26]
+ * @coverage 92%   [01-12-26]
+ * @lastModifiedBy Charles EID   [30-11-26]
 ────────────────────────────────────── */
 public without sharing class GridTriggerHandler implements ITriggerHandler {
 
@@ -24,7 +26,7 @@ public without sharing class GridTriggerHandler implements ITriggerHandler {
             syncAgreementInformation((List<Grid__c>) newItems.values(), (Map<Id, Grid__c>) oldItems);
         }
         if (PAD.canTrigger('GridApprovalLock') && !GridUtility.isUpdatingGridsFromAgreementTrigger) {
-            CustomApprovalHistoryUtility.enforceApprovalLock(newItems.values(), oldItems);
+            CustomApprovalLockUtility.enforce(newItems.values(), oldItems);
         }
     }
     public void BeforeDelete(Map<Id, SObject> oldItems) { }

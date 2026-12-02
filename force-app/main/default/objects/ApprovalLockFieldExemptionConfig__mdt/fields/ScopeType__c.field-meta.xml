@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>ScopeType__c</fullName>
-    <description>Who this exemption grant applies to. General = every user (the baseline exemption list). User = only the usernames listed in AssigneeValue__c. Queue = only members of the queues listed in AssigneeValue__c.</description>
+    <description>Who this exemption grant applies to. General = every user (the baseline exemption list). User = only the usernames listed in AssigneeValue__c. Queue = only members of the queues listed in AssigneeValue__c. CurrentApprovers = the users who can act on the pending step of the record (assigned directly or through a queue), resolved at run time like the approval history does.</description>
     <fieldManageability>DeveloperControlled</fieldManageability>
-    <inlineHelpText>AssigneeValue__c is ignored when this is General.</inlineHelpText>
+    <inlineHelpText>AssigneeValue__c is ignored for General and CurrentApprovers. CurrentApprovers = whoever can approve the record&apos;s pending step right now.</inlineHelpText>
     <label>Scope Type</label>
     <required>true</required>
     <type>Picklist</type>
@@ -25,6 +25,11 @@
                 <fullName>Queue</fullName>
                 <default>false</default>
                 <label>Queue</label>
+            </value>
+            <value>
+                <fullName>CurrentApprovers</fullName>
+                <default>false</default>
+                <label>Current Approvers</label>
             </value>
         </valueSetDefinition>
     </valueSet>

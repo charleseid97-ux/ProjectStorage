@@ -1,13 +1,23 @@
 /**
-* @description       : 
+* @description       : Service of the Agreement (Convention__c) trigger: defaults at insert (KYD Due Diligence, rebate contact, Carmignac and legal entity roles, role from the code type),
+*                      required fields and approval validations at update, account roll-ups, termination of child agreements.
 * @author            : admin_ngoolamnabee
 * @last modified on  : 11-07-2024
 * @last modified by  : Khadija EL GDAOUNI
+* @description US-20095: the Agreement approvals run on the custom approval engine (CustomApproval__c). An agreement being submitted is "in approval" for the required-field check,
+*              and the approval validations (KYD / risk level at DCO-DO, Compliance Clearing at Compliance) follow the pending CustomApproval__c step. The standard approval
+*              (ProcessInstance) reads sit in the block at the bottom of the class, to remove once the standard processes are all deactivated.
+* @testClass AgreementTest
+* @coverage 80%   [01-12-26]
+* @lastModifiedBy Charles EID   [01-12-26]
 **/
 
 public with sharing class SM034_AgreementService {
 
     public static final String CARMIGNAC_ENTITY = 'Carmignac Entity';
+    public static final String STEP_REQUEST_DCODO      = 'AgreementRequestApproval_DCODO';
+    public static final String STEP_REQUEST_COMPLIANCE = 'AgreementRequestApproval_Compliance';
+    private static final Set<String> APPROVAL_END_STATUSES = new Set<String>{ 'Approval Rejected', 'Pre-Approval' }; // Approval_Status__c after a rejection or a recall: leaving a step this way is not its approval
     
     public static void handleRollupCalculate(Map<Id, Convention__c> newItems, Map<Id, Convention__c> oldRecordsMap) {
         Set<Id> accountIds = new Set<Id>();
@@ -417,10 +427,10 @@ matchingLegalEntityByCompany.put(le.Company__c, le);
 
         Set<Id> newAgreementIds = new Set<Id>();
         for (Convention__c agr : newAgreements) newAgreementIds.add(agr.Id);
-        Set<Id> agrIdsInApproval = new Set<Id>();
-        for (ProcessInstance pi : [SELECT TargetObjectId FROM ProcessInstance WHERE TargetObjectId IN :newAgreementIds AND status = 'Started']) {
-            agrIdsInApproval.add(pi.TargetObjectId);
-        }
+        // Agreements being submitted (custom approval submission running, or a standard approval just started)
+        Set<Id> agrIdsInApproval = new Set<Id>(newAgreementIds);
+        agrIdsInApproval.retainAll(CustomApprovalHistoryUtility.submittingRecordIds);
+        agrIdsInApproval.addAll(getAgreementIdsInStandardApproval(newAgreementIds));
 
         for(Convention__c agr : newAgreements) {
             accountIds.add(agr.Company__c);
@@ -571,24 +581,20 @@ matchingLegalEntityByCompany.put(le.Company__c, le);
     
     public static void validateAgreementWhenApproved(Map<Id, Convention__c> newMap, Map<Id, Convention__c> oldMap) {
 
-        Map<Id, List<String>> approvalStepByAgreementId = getAgreementToPendingStepsMap(newMap);
+        Map<Id, List<String>> approvalStepByAgreementId = getAgreementToPendingStepsMap(newMap, oldMap);
 
         for (Convention__c agr : newMap.values()) {
             Convention__c oldAgreement = oldMap.get(agr.Id);
             List<String> approvalSteps = approvalStepByAgreementId.containsKey(agr.Id) ? approvalStepByAgreementId.get(agr.Id) : new List<String>();
 
             for (String approvalStep : approvalSteps) {
-                if(approvalStep == 'Agreement Request IS Approval') {
-                    if (approvedAction(agr, oldAgreement, 'DCO Approval', 'HOC Approval')) {
-                        validateRequestISApprovalKYD(agr, oldAgreement);
-                        validateRequestISApprovalRiskLevel(agr);
-                    }
+                // Custom approval: the DCO-DO / Compliance step is approved when Approval_Status__c leaves its value for the next step's (not for a rejection or a recall)
+                if (approvalStep == STEP_REQUEST_DCODO && leavesApprovalStatus(agr, oldAgreement, 'DCO Approval')) {
+                    validateRequestISApprovalKYD(agr, oldAgreement);
+                    validateRequestISApprovalRiskLevel(agr);
                 }
-                if(approvalStep == 'Agreement Request Compliance Approval') {
-                    if (approvedAction(agr, oldAgreement, 'Compliance Approval', 'DCO Approval')) {
-                        validateRequestComplianceApproval(agr);
-                    }
-                }
+                if (approvalStep == STEP_REQUEST_COMPLIANCE && leavesApprovalStatus(agr, oldAgreement, 'Compliance Approval')) validateRequestComplianceApproval(agr);
+                validateStandardApprovalStep(agr, oldAgreement, approvalStep);
                 if(approvalStep == 'GridAmendment_Legal' || approvalStep == 'Change Renewal Legal Approval') {
                     if (!isAgreementRoleValidated(agr, oldAgreement)) {
                         agr.addError(System.label.Validate_Agreement_Roles_Error_message);
@@ -607,52 +613,39 @@ matchingLegalEntityByCompany.put(le.Company__c, le);
 *
 * @return map of agreement Id to pending approval step name (agreements without a pending approval are absent)
 */
-    public static Map<Id, List<String>> getAgreementToPendingStepsMap(Map<Id, Convention__c> newMap) {
-        Map<Id, List<String>> approvalStepByAgreementId = new Map<Id, List<String>>();
+    // US-20095: also the agreement's own pending custom approval (CurrentStepDevName__c, e.g. AgreementRequestApproval_DCODO), read only when its Approval_Status__c changes (its step validations need that change); grids count only at their GridAmendment_Legal step
+    public static Map<Id, List<String>> getAgreementToPendingStepsMap(Map<Id, Convention__c> newMap, Map<Id, Convention__c> oldMap) {
+        Map<Id, List<String>> approvalStepByAgreementId = getStandardPendingStepsByAgreement(newMap.keySet());
 
-        // Keep only the most recent pending ProcessInstance per agreement
-        Map<Id, Id> agreementIdByProcessInstanceId = new Map<Id, Id>();
-        Set<Id> agreementIdsWithProcessInstance = new Set<Id>();
-        for (ProcessInstance pi : [SELECT Id, TargetObjectId FROM ProcessInstance
-                                   WHERE TargetObjectId IN :newMap.keySet() AND Status = 'Pending'
-                                   ORDER BY CreatedDate DESC]) {
-            if (agreementIdsWithProcessInstance.add(pi.TargetObjectId)) {
-                agreementIdByProcessInstanceId.put(pi.Id, pi.TargetObjectId);
-            }
+        Map<String, String> agreementIdByTargetId = new Map<String, String>();
+        for (Convention__c agr : newMap.values()) {
+            if (agr.Approval_Status__c != oldMap.get(agr.Id).Approval_Status__c) agreementIdByTargetId.put(String.valueOf(agr.Id), agr.Id);
         }
-
-        if (!agreementIdByProcessInstanceId.isEmpty()) {
-            for (ProcessInstanceNode pin : [SELECT Id, NodeStatus, ProcessNodeName, ProcessInstanceId FROM ProcessInstanceNode
-                                            WHERE ProcessInstanceId IN :agreementIdByProcessInstanceId.keySet() AND NodeStatus = 'Pending']) {
-                Id agreementId = agreementIdByProcessInstanceId.get(pin.ProcessInstanceId);
-                if (!approvalStepByAgreementId.containsKey(agreementId)) {
-                    approvalStepByAgreementId.put(agreementId, new List<String>());
-                }
-                approvalStepByAgreementId.get(agreementId).add(pin.ProcessNodeName);
-            }
-        }
-
-        Map<String, String> agreementIdByGridIdStr = new Map<String, String>();
         for (Grid__c grid : [SELECT Id, Agreement__c FROM Grid__c WHERE Agreement__c IN :newMap.keySet()]) {
-            agreementIdByGridIdStr.put(grid.Id, grid.Agreement__c);
+            agreementIdByTargetId.put(String.valueOf(grid.Id), grid.Agreement__c);
         }
+        if (agreementIdByTargetId.isEmpty()) return approvalStepByAgreementId;
 
-        if (!agreementIdByGridIdStr.isEmpty()) {
-            String agrId;
-            for (CustomApproval__c ca : [SELECT Id, TargetRecordId__c, CurrentStepDevName__c FROM CustomApproval__c
-                                            WHERE TECH_ReadOnly__c = false 
-                                            AND Status__c = 'Pending'
-                                            AND CurrentStepDevName__c = 'GridAmendment_Legal'
-                                            AND TargetRecordId__c IN :agreementIdByGridIdStr.keySet()]) {
-                agrId = agreementIdByGridIdStr.get(ca.TargetRecordId__c);
-                if (!approvalStepByAgreementId.containsKey(agrId)) {
-                    approvalStepByAgreementId.put(agrId, new List<String>());
-                }
-                approvalStepByAgreementId.get(agrId).add(ca.CurrentStepDevName__c);
+        for (CustomApproval__c ca : [SELECT Id, TargetRecordId__c, CurrentStepDevName__c FROM CustomApproval__c
+                                     WHERE TECH_ReadOnly__c = false
+                                       AND Status__c = 'Pending'
+                                       AND TargetRecordId__c IN :agreementIdByTargetId.keySet()]) {
+            Boolean isAgreementApproval = newMap.containsKey((Id) ca.TargetRecordId__c);
+            if (!isAgreementApproval && ca.CurrentStepDevName__c != 'GridAmendment_Legal') continue;
+
+            String agrId = agreementIdByTargetId.get(ca.TargetRecordId__c);
+            if (!approvalStepByAgreementId.containsKey(agrId)) {
+                approvalStepByAgreementId.put(agrId, new List<String>());
             }
+            approvalStepByAgreementId.get(agrId).add(ca.CurrentStepDevName__c);
         }
 
         return approvalStepByAgreementId;
+    }
+
+    // True when Approval_Status__c leaves the given value for another step's value (the step was approved), not for a rejection or a recall
+    private static Boolean leavesApprovalStatus(Convention__c agr, Convention__c oldAgr, String stepStatus) {
+        return oldAgr.Approval_Status__c == stepStatus && agr.Approval_Status__c != stepStatus && !APPROVAL_END_STATUSES.contains(agr.Approval_Status__c);
     }
     
     public static boolean isAgreementRoleValidated(Convention__c agr, Convention__c oldAgr) {
@@ -737,5 +730,45 @@ matchingLegalEntityByCompany.put(le.Company__c, le);
         if (!roleToUpdate.isEmpty()) {
             update roleToUpdate;
         }
+    }
+
+    // ─── Standard approval processes — remove once they are all deactivated (US-20095) ─────────
+    // Agreements whose standard approval has just been submitted (ProcessInstance Started)
+    private static Set<Id> getAgreementIdsInStandardApproval(Set<Id> agreementIds) {
+        Set<Id> result = new Set<Id>();
+        for (ProcessInstance pi : [SELECT TargetObjectId FROM ProcessInstance WHERE TargetObjectId IN :agreementIds AND status = 'Started']) {
+            result.add(pi.TargetObjectId);
+        }
+        return result;
+    }
+
+    // Pending step names of the most recent pending standard approval of each agreement
+    private static Map<Id, List<String>> getStandardPendingStepsByAgreement(Set<Id> agreementIds) {
+        Map<Id, List<String>> approvalStepByAgreementId = new Map<Id, List<String>>();
+        Map<Id, Id> agreementIdByProcessInstanceId = new Map<Id, Id>();
+        Set<Id> agreementIdsWithProcessInstance = new Set<Id>();
+        for (ProcessInstance pi : [SELECT Id, TargetObjectId FROM ProcessInstance
+                                   WHERE TargetObjectId IN :agreementIds AND Status = 'Pending'
+                                   ORDER BY CreatedDate DESC]) {
+            if (agreementIdsWithProcessInstance.add(pi.TargetObjectId)) agreementIdByProcessInstanceId.put(pi.Id, pi.TargetObjectId);
+        }
+        if (agreementIdByProcessInstanceId.isEmpty()) return approvalStepByAgreementId;
+
+        for (ProcessInstanceNode pin : [SELECT Id, NodeStatus, ProcessNodeName, ProcessInstanceId FROM ProcessInstanceNode
+                                        WHERE ProcessInstanceId IN :agreementIdByProcessInstanceId.keySet() AND NodeStatus = 'Pending']) {
+            Id agreementId = agreementIdByProcessInstanceId.get(pin.ProcessInstanceId);
+            if (!approvalStepByAgreementId.containsKey(agreementId)) approvalStepByAgreementId.put(agreementId, new List<String>());
+            approvalStepByAgreementId.get(agreementId).add(pin.ProcessNodeName);
+        }
+        return approvalStepByAgreementId;
+    }
+
+    // Validations of the standard approval steps (step names = ProcessInstanceNode names)
+    private static void validateStandardApprovalStep(Convention__c agr, Convention__c oldAgreement, String approvalStep) {
+        if (approvalStep == 'Agreement Request IS Approval' && approvedAction(agr, oldAgreement, 'DCO Approval', 'HOC Approval')) {
+            validateRequestISApprovalKYD(agr, oldAgreement);
+            validateRequestISApprovalRiskLevel(agr);
+        }
+        if (approvalStep == 'Agreement Request Compliance Approval' && approvedAction(agr, oldAgreement, 'Compliance Approval', 'DCO Approval')) validateRequestComplianceApproval(agr);
     }
 }

@@ -2,9 +2,12 @@
  * @description Custom Approval History LWC — generic approval history table for any SObject record page.
  *              Displays full history across all ProcessInstance attempts with Approve / Reject / Recall actions.
  *              Uses imperative Apex calls (no @wire). Step config driven by ApprovalStepConfig__mdt.
+ *              US-20095: optional lookupFieldApiName (App Builder): the approvals of the looked-up record (e.g. the Agreement of a Grid) are listed too,
+ *              read-only, with a "Go to <object label>" button opening that record.
  * @author Charles EID
  */
 import { LightningElement, api, track } from 'lwc';
+import { NavigationMixin } from 'lightning/navigation';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { reduceError } from 'c/gridBuilderUtils';
 import getApprovalHistory from '@salesforce/apex/CustomApprovalHistoryController.getApprovalHistory';
@@ -18,9 +21,11 @@ const STATUS_CLASS_MAP = {
     Recalled  : 'status-recalled'
 };
 
-export default class CustomApprovalHistory extends LightningElement {
+export default class CustomApprovalHistory extends NavigationMixin(LightningElement) {
 
     // ── Public API ──────────────────────────────────────────────────────────
+    @api lookupFieldApiName;
+
     _recordId;
     @api
     get recordId() { return this._recordId; }
@@ -36,6 +41,9 @@ export default class CustomApprovalHistory extends LightningElement {
     canApproveOrReject   = false;
     canRecall            = false;
     processStatus        = null;
+    hasLookupRows        = false;
+    lookupRecordId       = null;
+    lookupObjectLabel    = null;
 
     isModalOpen          = false;
     selectedRow          = null;
@@ -45,13 +53,19 @@ export default class CustomApprovalHistory extends LightningElement {
     get hasError()          { return !!this.errorMessage; }
     get hasProcessStatus()  { return !!this.processStatus; }
     get headerTitle()       { return `Approval History (${(this.rows || []).length})`; }
+    get showGoToLookup()    { return this.hasLookupRows && !!this.lookupRecordId; }
+    get goToLookupLabel()   { return `Go to ${this.lookupObjectLabel}`; }
+
+    // Lines of the looked-up record open read-only: no step to act on, no comment input, no recall
+    get modalCanRecall() { return this.canRecall && !(this.selectedRow && this.selectedRow.isFromLookup); }
 
     get modalSelectedRow() {
         if (!this.selectedRow) return null;
+        const isFromLookup = this.selectedRow.isFromLookup === true;
         return {
-            stepId             : this.selectedRow.stepId,
+            stepId             : isFromLookup ? null : this.selectedRow.stepId,
             displayTitle       : this.selectedRow.stepName,
-            isPending          : this.selectedRow.isPending,
+            isPending          : this.selectedRow.isPending && !isFromLookup,
             canApproveOrReject : this.selectedRow.canApproveOrReject,
             nextApproverSource : this.selectedRow.nextApproverSource,
             stepName           : this.selectedRow.stepName,
@@ -70,7 +84,7 @@ export default class CustomApprovalHistory extends LightningElement {
         this.isLoading    = true;
         this.errorMessage = null;
 
-        getApprovalHistory({ recordId: this._recordId })
+        getApprovalHistory({ recordId: this._recordId, lookupFieldApiName: this.lookupFieldApiName || null })
             .then(result => {
                 this.rows = (result.rows || [])
                     .map(row => ({ ...row, statusClass: STATUS_CLASS_MAP[row.status] || '' }))
@@ -83,6 +97,9 @@ export default class CustomApprovalHistory extends LightningElement {
                 this.canApproveOrReject = result.canApproveOrReject;
                 this.canRecall          = result.canRecall;
                 this.processStatus      = result.processStatus;
+                this.hasLookupRows      = result.hasLookupRows;
+                this.lookupRecordId     = result.lookupRecordId;
+                this.lookupObjectLabel  = result.lookupObjectLabel;
             })
             .catch(error => {
                 this.errorMessage = reduceError(error);
@@ -94,6 +111,14 @@ export default class CustomApprovalHistory extends LightningElement {
 
     handleRefresh() {
         this.loadData();
+    }
+
+    // Opens the looked-up record (e.g. the Agreement of a Grid), where its approval lines can be acted on
+    handleGoToLookup() {
+        this[NavigationMixin.Navigate]({
+            type: 'standard__recordPage',
+            attributes: { recordId: this.lookupRecordId, actionName: 'view' }
+        });
     }
 
     // ── Header Buttons ────────────────────────────────────────────────────────
@@ -108,7 +133,7 @@ export default class CustomApprovalHistory extends LightningElement {
     }
 
     handleHeaderRecall() {
-        const firstPending = (this.rows || []).find(r => r.isPending && r.stepId) || null;
+        const firstPending = (this.rows || []).find(r => r.isPending && r.stepId && !r.isFromLookup) || null;
         if (firstPending) this._openModal(firstPending);
     }
 

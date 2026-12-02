@@ -1,8 +1,10 @@
 /** ──────────────────────────────────────
  * @description Trigger handler for Disclaimer__c.
+ *              Before update: the approval lock (CustomApprovalLockUtility, PAD switch DisclaimerApprovalLock). The whole trigger is switched off by PAD DisclaimerTrigger or triggerDisabled.
  * @author Charles EID
- * @testClass [TBD]
- * @coverage 90%   [TBD]
+ * @testClass DisclaimerTriggerHandlerTest
+ * @coverage 93%   [01-12-26]
+ * @lastModifiedBy Charles EID   [30-11-26]
 ────────────────────────────────────── */
 public without sharing class DisclaimerTriggerHandler implements ITriggerHandler {
     public static Boolean triggerDisabled = false;
@@ -11,7 +13,7 @@ public without sharing class DisclaimerTriggerHandler implements ITriggerHandler
 
     public void BeforeUpdate(Map<Id, SObject> newItems, Map<Id, SObject> oldItems) {
         if (PAD.canTrigger('DisclaimerApprovalLock')) {
-            CustomApprovalHistoryUtility.enforceApprovalLock(newItems.values(), oldItems);
+            CustomApprovalLockUtility.enforce(newItems.values(), oldItems);
         }
     }
 

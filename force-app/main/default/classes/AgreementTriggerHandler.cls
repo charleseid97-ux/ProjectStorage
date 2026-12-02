@@ -1,9 +1,11 @@
 /**
- * @description       : 
+ * @description       : Trigger handler for Convention__c (Agreement), each step behind its PAD switch: SM034_AgreementService (defaults, roles, KYD Due Diligence, required fields, approval validations,
+ *                      account roll-ups, termination of child agreements) and, before update, the custom approval lock (CustomApprovalLockUtility).
  * @author            : Khadija EL GDAOUNI
  * @group             : 
- * @last modified on  : 11-07-2024
- * @last modified by  : Khadija EL GDAOUNI
+ * @testClass AgreementTest
+ * @coverage 85%   [01-12-26]
+ * @lastModifiedBy Charles EID   [30-11-26]
 **/
 public class AgreementTriggerHandler implements  ITriggerHandler {
     //Allows unit tests (or other code) to disable this trigger for the transaction
@@ -40,6 +42,10 @@ public class AgreementTriggerHandler implements  ITriggerHandler {
             SM034_AgreementService.populateRoleFromCodeType((List<Convention__c>)newItems.values());
         }
 
+        // Custom approval lock (US-20095): no edit while an approval is pending, except for the current approvers and admins (ApprovalLockConfig__mdt)
+        if (PAD.canTrigger('AgreementApprovalLock')) {
+            CustomApprovalLockUtility.enforce(newItems.values(), oldItems);
+        }
     }
 
     public void BeforeDelete(Map<Id, SObject> oldItems) { }

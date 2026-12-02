@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>CustomEmailAlert__c</fullName>
+    <description>The Custom Email Alert sent by this action. Required when ActionKind__c = EmailAlert. The alert holds the email template, the fixed recipients (its Custom Email Recipient rows: record fields, public groups, queues, addresses, with optional conditions), Active and Dry Run. The Notify checkboxes of this action add the approval roles (approvers, submitter, owner) to the same email. The email is sent once all the approval's updates are saved.</description>
+    <fieldManageability>SubscriberControlled</fieldManageability>
+    <inlineHelpText>Custom Email Alert to send (template + fixed recipients). The Notify checkboxes below add the approvers, the submitter or the owner to the same email. Tokens available in the template: {ApprovalComments}, {ApprovalStep}, {ApprovalActor}, {ApprovalRecordLink}.</inlineHelpText>
+    <label>Custom Email Alert</label>
+    <referenceTo>CustomEmailAlert__mdt</referenceTo>
+    <relationshipLabel>Approval Action Configs</relationshipLabel>
+    <relationshipName>ApprovalActionConfigs</relationshipName>
+    <required>false</required>
+    <type>MetadataRelationship</type>
+    <unique>false</unique>
+</CustomField>

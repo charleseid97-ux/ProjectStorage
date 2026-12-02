@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>StatusFieldApiName__c</fullName>
+    <description>Optional status rule: API name of the status field read with LockingStatuses__c. When set, the record is also locked whenever its status is one of LockingStatuses__c, whatever the process and even with no approval running (e.g. Grid: Approved grids stay locked). Blank: the record is locked only while an approval of ProcessConfig__c is pending.</description>
     <externalId>false</externalId>
     <fieldManageability>DeveloperControlled</fieldManageability>
+    <inlineHelpText>Optional. Fill it with Locking Statuses to keep the record locked by status, e.g. after its approval. Blank = locked only while an approval of the process is pending.</inlineHelpText>
     <label>Status Field API Name</label>
     <length>255</length>
-    <required>true</required>
+    <required>false</required>
     <type>Text</type>
     <unique>false</unique>
 </CustomField>

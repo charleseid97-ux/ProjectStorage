@@ -6,9 +6,7 @@
     <columns>StepConfig__c</columns>
     <columns>ActionType__c</columns>
     <columns>IsActive__c</columns>
-    <columns>EmailTemplateName__c</columns>
-    <columns>AdditionalQueues__c</columns>
-    <columns>AdditionalUsers__c</columns>
+    <columns>CustomEmailAlert__c</columns>
     <columns>NotifyCurrentStepApprovers__c</columns>
     <columns>NotifyNextStepApprovers__c</columns>
     <columns>NotifyRecordOwner__c</columns>

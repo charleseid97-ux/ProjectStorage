@@ -20,8 +20,8 @@
 Approved</value>
     </values>
     <values>
-        <field>ObjectApiName__c</field>
-        <value xsi:type="xsd:string">Disclaimer__c</value>
+        <field>ProcessConfig__c</field>
+        <value xsi:type="xsd:string">DisclaimerApproval</value>
     </values>
     <values>
         <field>StatusFieldApiName__c</field>

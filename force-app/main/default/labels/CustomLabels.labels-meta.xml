@@ -2240,4 +2240,25 @@ Il calcolo viene adattato alla data di variazione delle spese effettivamente app
         <shortDescription>PMT Invalid Records</shortDescription>
         <value>PMT configuration error: these PMT records are invalid and are not used: {0}. Please contact your Salesforce administrator to fix them in Setup &gt; Custom Metadata Types or in the PMT Matrix Explorer.</value>
     </labels>
+    <labels>
+        <fullName>CustomApproval_AlreadyPending</fullName>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Custom approval: record already in approval</shortDescription>
+        <value>This record already has an approval in progress. Recall it or wait until it is finished before submitting again.</value>
+    </labels>
+    <labels>
+        <fullName>CustomApproval_SubmitPermissionMissing</fullName>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Custom approval: submit permission missing</shortDescription>
+        <value>You are not allowed to submit this record to the approval process &quot;{0}&quot;.</value>
+    </labels>
+    <labels>
+        <fullName>CustomApproval_EntryCriteriaNotMet</fullName>
+        <language>en_US</language>
+        <protected>false</protected>
+        <shortDescription>Custom approval: entry criteria not met</shortDescription>
+        <value>This record does not meet the entry criteria of the approval process &quot;{0}&quot;.</value>
+    </labels>
 </CustomLabels>

@@ -17,6 +17,9 @@
             </header>
             <div class="slds-no-flex header-actions">
                 <lightning-button-icon icon-name="utility:refresh" variant="border" alternative-text="Refresh" title="Refresh" onclick={handleRefresh}></lightning-button-icon>
+                <template if:true={showGoToLookup}>
+                    <lightning-button label={goToLookupLabel} variant="neutral" icon-name="utility:new_window" onclick={handleGoToLookup}></lightning-button>
+                </template>
                 <lightning-button-group>
                     <template if:true={canApproveOrReject}>
                         <lightning-button label="Approve" variant="neutral" onclick={handleHeaderApprove}></lightning-button>
@@ -84,7 +87,7 @@
 
     <!-- Shared approval action modal -->
     <c-custom-approval-action-modal selected-row={modalSelectedRow}
-                                    can-recall={canRecall}
+                                    can-recall={modalCanRecall}
                                     is-open={isModalOpen}
                                     onclose={handleModalClose}
                                     onactioncomplete={handleActionComplete}>

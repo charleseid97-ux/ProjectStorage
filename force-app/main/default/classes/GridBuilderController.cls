@@ -3,11 +3,15 @@
  *              Provides methods for retrieving grid settings, available grids, products, 
  *                  share classes, and agreement selection page configuration. 
  *              Works in conjunction with GridBuilderHelper for data filtering and formatting.
+ *              US-20095: submitAgreementForApproval submits a first grid's Agreement to the custom approval AgreementRequestApproval (CustomApprovalHistoryUtility.submitForApproval).
  * @author Charles EID
  * @testClass GridBuilderControllerTest
- * @coverage 84%   [29-09-26]
+ * @coverage 88%   [01-12-26]
+ * @lastModifiedBy Charles EID   [30-11-26]
  ────────────────────────────────────── */
 public with sharing class GridBuilderController {
+
+    public static final String AGREEMENT_REQUEST_PROCESS = 'AgreementRequestApproval'; // Custom approval process of a first grid: the Agreement Request (US-20095)
 
     @AuraEnabled(cacheable=true)
     public static GridBuilderHelper.GridSettings getGridSettings(String gridBuilderSettingName, String countriesOfDistribution, List<String> availableGridIds, String gridContextJson) {
@@ -285,22 +289,10 @@ public with sharing class GridBuilderController {
         }
     }
 
+    // First grid: submits its Agreement to the custom Agreement Request approval (the engine checks the permission, the entry criteria and that no approval is pending)
     @AuraEnabled
     public static CustomApprovalHistoryUtility.ProcessResult submitAgreementForApproval(Id agreementId, String comments) {
-        CustomApprovalHistoryUtility.ProcessResult result = new CustomApprovalHistoryUtility.ProcessResult();
-        result.success = false;
-        try {
-            Approval.ProcessSubmitRequest req = new Approval.ProcessSubmitRequest();
-            req.setObjectId(agreementId);
-            if (String.isNotBlank(comments)) req.setComments(comments);
-            Approval.ProcessResult approvalResult = Approval.process(req);
-            result.success = approvalResult.isSuccess();
-            if (!result.success) result.errorMessage = approvalResult.getErrors()[0].getMessage();
-        } catch (Exception e) {
-            result.success      = false;
-            result.errorMessage = e.getMessage();
-        }
-        return result;
+        return CustomApprovalHistoryUtility.submitForApproval(agreementId, AGREEMENT_REQUEST_PROCESS, comments);
     }
 
     private static Map<String, String> buildShareClassGridIdMap(Set<Id> shareClassIds, Id gridId) {

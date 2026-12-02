@@ -3,28 +3,29 @@
  *              Covers recipient type resolution (submitter, current/next approvers,
  *              record owner, queue expansion), additional recipient resolution,
  *              and sendTemplateEmail early-return guards.
- *              Email engine (US-ImproveEmailServiceEngine): build() on the real Custom Email Alerts (AIAgent*), Apex-built requests (no template, queues, users, chunking, template subject override),
+ *              Email engine (US-ImproveEmailServiceEngine): build() on a Custom Email Alert, Apex-built requests (no template, queues, users, chunking, template subject override),
  *                  configuration errors, send() removing the invalid addresses Salesforce rejects (WARN logs), the dry run (dry-run addresses, subject prefix, real recipients banner), an email without To recipient
  *                  (sent to the No Recipient Addresses, subject prefix, banner, WARN log), and the Flow action CustomEmailAlertFlowAction.
- *              Custom Email Recipients: every active row of the org is validated (condition, record field, queue, group), the real alerts' rows are checked in their messages, and in-memory rows cover
- *                  conditions, record fields (a user in To being the recipient record), queues, public groups and their configuration errors.
- *              US-20337: the org-wide row check also covers the Teams messages' rows and the Apex rows (class implementing EmailService.RecipientResolver); an in-memory Apex row and an unknown class.
- *              Assertions pass in any org: real alerts, templates and rows are read at runtime, never hard-coded; the only requirement is one active alert whose template object has a test record.
+ *              Custom Email Recipients: in-memory rows cover addresses, conditions, record fields (a user in To being the recipient record), queues, public groups and their configuration errors.
+ *              US-20337: an in-memory Apex row (class implementing EmailService.RecipientResolver) and an unknown class.
+ *              US-20095: no deployed Custom Metadata is read: the alert is an in-memory record put in EmailService's cache (alertsByName / recipientRulesByAlertName) and its template is created by the test,
+ *                  so adding or changing Custom Email Alerts and Recipients in any org never changes what this class runs, its result or its limits.
  * @author Charles EID
- * @covers EmailService   97%   [12-11-26]
- * @covers CustomEmailAlertFlowAction   100%   [12-11-26]
- * @lastModifiedBy Charles EID   [12-11-26]
+ * @covers EmailService   97%   [01-12-26]
+ * @covers CustomEmailAlertFlowAction   100%   [01-12-26]
+ * @lastModifiedBy Charles EID   [01-12-26]
  ────────────────────────────────────── */
 @IsTest
 public class EmailServiceTest {
 
     private static final String QUEUE_NAME = 'EST_Queue';
     private static final String GROUP_NAME = 'EST_Regular_Group';
+    private static final String TEMPLATE_NAME = 'EST_Test_Template';
+    private static final String ALERT_NAME = 'EST_Test_Alert';
     private static final String DRY_RUN_ADDRESS = 'est.dryrun@example.com';
     private static final String NO_RECIPIENT_ADDRESS = 'est.norecipient@example.com';
 
-    // A queue and a public group whose only member is the running user, the dry-run address (tests don't see the org's custom setting data), and the records the alert templates are rendered with:
-    // AI_Agent__c and Case, plus a blank record of any other template object when the org lets one be created (otherwise its alerts aren't sampled)
+    // A queue and a public group whose only member is the running user, the test's own email template (Classic HTML on Case), the dry-run address (tests don't see the org's custom setting data) and the Case the template is rendered with
     @TestSetup
     static void setupTestData() {
         System.runAs(new User(Id = UserInfo.getUserId())) {
@@ -32,27 +33,17 @@ public class EmailServiceTest {
             Group publicGroup = new Group(Name = GROUP_NAME, DeveloperName = GROUP_NAME, Type = 'Regular');
             insert new List<Group>{ queue, publicGroup };
             insert new List<GroupMember>{ new GroupMember(GroupId = queue.Id, UserOrGroupId = UserInfo.getUserId()), new GroupMember(GroupId = publicGroup.Id, UserOrGroupId = UserInfo.getUserId()) };
+            insert new EmailTemplate(Name = 'EST Test Template', DeveloperName = TEMPLATE_NAME, TemplateType = 'custom', FolderId = UserInfo.getUserId(), IsActive = true,
+                                     Subject = 'EST {!Case.Subject}', HtmlValue = '<p>EST {!Case.Subject}</p>', Body = 'EST {!Case.Subject}');
         }
         insert new EmailServiceSettings__c(SetupOwnerId = UserInfo.getOrganizationId(), DryRunAddresses__c = DRY_RUN_ADDRESS, NoRecipientAddresses__c = NO_RECIPIENT_ADDRESS);
-        insert new AI_Agent__c(Name = 'EST Agent', Connectors__c = 'Outlook', Status__c = 'Active');
         insert new Case(Subject = 'EST AI Agent request', AgentName__c = 'EST Requested Agent');
-
-        Set<String> templateNames = new Set<String>();
-        for (CustomEmailAlert__mdt alert : [SELECT EmailTemplate__c FROM CustomEmailAlert__mdt WHERE IsActive__c = true]) templateNames.add(alert.EmailTemplate__c);
-        Set<String> otherObjects = new Set<String>(getObjectsByTemplate(templateNames).values());
-        otherObjects.removeAll(new Set<String>{ 'AI_Agent__c', 'Case', null });
-        List<SObject> blankRecords = new List<SObject>();
-        for (String objectName : otherObjects) {
-            Type objectType = Type.forName(objectName);
-            if (objectType != null) blankRecords.add((SObject) objectType.newInstance());
-        }
-        Database.insert(blankRecords, false);
     }
 
     @IsTest
     static void testSendTemplateEmail() {
         Id currentUserId = UserInfo.getUserId();
-        AlertSample sample = getAlertSamples()[0];
+        Case testCase = [SELECT Id FROM Case LIMIT 1];
 
         Test.startTest();
 
@@ -63,9 +54,9 @@ public class EmailServiceTest {
         EmailService.sendTemplateEmail('SomeTemplate', null, null, null);
         EmailService.sendTemplateEmail('NonExistent_Template_XYZ', null, new Set<Id>(), new List<String>{ 'someone@example.com' });
         Integer invocationsAfterGuards = Limits.getEmailInvocations();
-        // A real alert template: raw addresses only (a blank line is skipped, not sent as an empty "to" address), then a user and a raw address
-        EmailService.sendTemplateEmail(sample.templateName, sample.recordId, new Set<Id>(), new List<String>{ 'ops-alert@example.com', ' ', 'second-alert@example.com' });
-        EmailService.sendTemplateEmail(sample.templateName, sample.recordId, new Set<Id>{ currentUserId }, new List<String>{ 'ops-alert@example.com' });
+        // The test template: raw addresses only (a blank line is skipped, not sent as an empty "to" address), then a user and a raw address
+        EmailService.sendTemplateEmail(TEMPLATE_NAME, testCase.Id, new Set<Id>(), new List<String>{ 'ops-alert@example.com', ' ', 'second-alert@example.com' });
+        EmailService.sendTemplateEmail(TEMPLATE_NAME, testCase.Id, new Set<Id>{ currentUserId }, new List<String>{ 'ops-alert@example.com' });
         Integer invocationsAfterSends = Limits.getEmailInvocations();
 
         Test.stopTest();
@@ -106,22 +97,19 @@ public class EmailServiceTest {
         System.assert(additionalQueue.contains(runningUser.Id), 'Should resolve queue members as recipients');
     }
 
-    // Engine: the org's Custom Email Recipients and real alerts, Apex-built requests, in-memory recipient rows and the configuration errors
+    // Engine: a Custom Email Alert (in memory), Apex-built requests, in-memory recipient rows and the configuration errors
     @IsTest
     static void testBuild() {
         String userEmail = UserInfo.getUserEmail().toLowerCase();
         Id queueId = [SELECT Id FROM Group WHERE DeveloperName = :QUEUE_NAME].Id;
         Case agentRequest = [SELECT Id FROM Case LIMIT 1];
-        List<AlertSample> samples = getAlertSamples();
-        // Each real alert with the running user as recipient (some alerts only have record-field recipients, empty on the test records); its own subject tells its messages apart
-        List<EmailService.EmailRequest> alertRequests = new List<EmailService.EmailRequest>();
-        for (AlertSample sample : samples) {
-            EmailService.EmailRequest request = new EmailService.EmailRequest(sample.alertName, sample.recordId);
-            request.dryRun = false;
-            request.recipientId = UserInfo.getUserId();
-            request.subject = sample.alertName;
-            alertRequests.add(request);
-        }
+        // The alert with its Address rows (one per list, one whose condition is false) and the running user as recipient; its own subject tells its messages apart
+        useTestAlert(new List<CustomEmailRecipient__mdt>{ newRule('To', 'Address', 'est.alert.to@example.com', null), newRule('Cc', 'Address', 'est.alert.cc@example.com', null),
+                                                          newRule('Bcc', 'Address', 'est.alert.bcc@example.com', null), newRule('To', 'Address', 'est.alert.skipped@example.com', 'ISBLANK(Subject)') });
+        EmailService.EmailRequest alertRequest = new EmailService.EmailRequest(ALERT_NAME, agentRequest.Id);
+        alertRequest.dryRun = false;
+        alertRequest.recipientId = UserInfo.getUserId();
+        alertRequest.subject = ALERT_NAME;
 
         EmailService.EmailRequest bulkRequest = newApexRequest();
         bulkRequest.subject = 'EST subject {X}';
@@ -132,8 +120,8 @@ public class EmailServiceTest {
         bulkRequest.to.queues.add(QUEUE_NAME);
         bulkRequest.bcc.userOrGroupIds.add(queueId);
         EmailService.EmailRequest templateRequest = new EmailService.EmailRequest();
-        templateRequest.templateDeveloperName = samples[0].templateName;
-        templateRequest.whatId = samples[0].recordId;
+        templateRequest.templateDeveloperName = TEMPLATE_NAME;
+        templateRequest.whatId = agentRequest.Id;
         templateRequest.recipientId = UserInfo.getUserId();
         templateRequest.subject = 'EST override {X}';
         templateRequest.replacements.put('{X}', 'Replaced');
@@ -174,8 +162,7 @@ public class EmailServiceTest {
 
         Test.startTest();
 
-        List<String> invalidRules = getInvalidRules();
-        Map<String, Map<String, Set<String>>> addressesByAlert = getAddressesBySubject(EmailService.build(alertRequests));
+        Map<String, Set<String>> alertAddresses = getAddressesBySubject(EmailService.build(new List<EmailService.EmailRequest>{ alertRequest })).get(ALERT_NAME);
         List<Messaging.SingleEmailMessage> apexEmails = EmailService.build(new List<EmailService.EmailRequest>{ bulkRequest, templateRequest, inactiveRequest });
         List<Messaging.SingleEmailMessage> dryRunEmails = EmailService.build(new List<EmailService.EmailRequest>{ dryRunRequest });
         List<Messaging.SingleEmailMessage> noRecipientEmails = EmailService.build(new List<EmailService.EmailRequest>{ noToRecipient });
@@ -194,16 +181,11 @@ public class EmailServiceTest {
 
         Test.stopTest();
 
-        System.assert(invalidRules.isEmpty(), 'Every active Custom Email Recipient must be valid: ' + invalidRules);
-        // The address of each real alert's unconditional Address rows is in the list (To / Cc / Bcc) of its row
-        for (EmailService.EmailRequest request : alertRequests) {
-            System.assert(addressesByAlert.containsKey(request.subject), 'An active alert is built: ' + request.subject);
-            for (CustomEmailRecipient__mdt rule : request.recipientRules) {
-                if (rule.Type__c != 'Address' || String.isNotBlank(rule.Condition__c)) continue;
-
-                System.assert(addressesByAlert.get(request.subject).get(rule.SendAs__c).contains(rule.Value__c.trim().toLowerCase()), request.subject + ': the address of ' + rule.DeveloperName + ' is in ' + rule.SendAs__c);
-            }
-        }
+        System.assertNotEquals(null, alertAddresses, 'The alert is built');
+        System.assert(alertAddresses.get('To').contains('est.alert.to@example.com'), 'The alert\'s To row: ' + alertAddresses.get('To'));
+        System.assert(alertAddresses.get('Cc').contains('est.alert.cc@example.com'), 'The alert\'s Cc row: ' + alertAddresses.get('Cc'));
+        System.assert(alertAddresses.get('Bcc').contains('est.alert.bcc@example.com'), 'The alert\'s Bcc row: ' + alertAddresses.get('Bcc'));
+        System.assert(!alertAddresses.get('To').contains('est.alert.skipped@example.com'), 'A row whose condition is false is skipped');
         System.assertEquals(3, apexEmails.size(), '132 To / 40 Cc split into 2 messages, 1 message for the template request, none for the inactive one');
         System.assertEquals(100, apexEmails[0].getToAddresses().size(), 'At most 100 To per message');
         System.assertEquals(25, apexEmails[0].getCcAddresses().size(), 'At most 25 Cc per message');
@@ -215,6 +197,7 @@ public class EmailServiceTest {
         System.assertEquals(null, apexEmails[0].getOrgWideEmailAddressId(), 'Current user sender: no org-wide address');
         System.assertEquals(UserInfo.getUserId(), apexEmails[2].getTargetObjectId(), 'The recipient record receives the email');
         System.assertEquals('EST override Replaced', apexEmails[2].getSubject(), 'The request subject overrides the template subject');
+        System.assert(apexEmails[2].getHtmlBody().contains('EST AI Agent request'), 'The template is rendered on the record: ' + apexEmails[2].getHtmlBody());
         System.assertNotEquals(null, apexEmails[2].getOrgWideEmailAddressId(), 'Org-wide sender resolved');
 
         System.assertEquals(1, dryRunEmails.size(), 'A dry run is a single message');
@@ -246,7 +229,8 @@ public class EmailServiceTest {
     // Engine: send() removing the invalid addresses (the result depends on the org's deliverability, so it isn't asserted), then the Flow action built on it
     @IsTest
     static void testSend() {
-        AlertSample sample = getAlertSamples()[0];
+        Case testCase = [SELECT Id FROM Case LIMIT 1];
+        useTestAlert(new List<CustomEmailRecipient__mdt>{ newRule('To', 'Address', 'est.alert.to@example.com', null) });
         EmailService.EmailRequest partlyInvalid = newApexRequest();
         partlyInvalid.to.addresses.add('est invalid to');
         partlyInvalid.cc.addresses.add('est invalid cc');
@@ -255,11 +239,11 @@ public class EmailServiceTest {
         onlyInvalid.to.addresses.add('est invalid only');
         EmailService.EmailRequest noToRecipient = newApexRequest();
         noToRecipient.to.addresses.clear();
-        List<CustomEmailAlertFlowAction.Request> flowRequests = new List<CustomEmailAlertFlowAction.Request>{ newFlowRequest(sample, new List<String>{ '{_Token_}' }, new List<String>{ 'Value' }), newFlowRequest(sample, null, null) };
+        List<CustomEmailAlertFlowAction.Request> flowRequests = new List<CustomEmailAlertFlowAction.Request>{ newFlowRequest(testCase.Id, new List<String>{ '{_Token_}' }, new List<String>{ 'Value' }), newFlowRequest(testCase.Id, null, null) };
         flowRequests[0].additionalToAddresses = 'est.flow.to1@example.com, est.flow.to2@example.com';
         flowRequests[0].additionalCcAddresses = 'est.flow.cc@example.com';
         flowRequests[1].dryRun = true;
-        CustomEmailAlertFlowAction.Request mismatchRequest = newFlowRequest(sample, new List<String>{ '{_A_}', '{_B_}' }, new List<String>{ 'Value' });
+        CustomEmailAlertFlowAction.Request mismatchRequest = newFlowRequest(testCase.Id, new List<String>{ '{_A_}', '{_B_}' }, new List<String>{ 'Value' });
 
         Test.startTest();
 
@@ -283,10 +267,16 @@ public class EmailServiceTest {
         Test.stopTest();
 
         System.assertEquals(new Set<String>{ 'a@example.com', 'b@example.com', 'c@example.com' }, splitAddresses, 'Commas, semicolons and line breaks all separate addresses, trimmed and without duplicates');
-        System.assert(additionalAddresses.get('To').containsAll(new Set<String>{ 'est.flow.to1@example.com', 'est.flow.to2@example.com' }), 'The Flow\'s Additional To Addresses are in To: ' + additionalAddresses.get('To'));
+        System.assert(additionalAddresses.get('To').containsAll(new Set<String>{ 'est.flow.to1@example.com', 'est.flow.to2@example.com', 'est.alert.to@example.com' }), 'The Flow\'s Additional To Addresses join the alert\'s rows in To: ' + additionalAddresses.get('To'));
         System.assert(additionalAddresses.get('Cc').contains('est.flow.cc@example.com'), 'The Flow\'s Additional Cc Addresses are in Cc: ' + additionalAddresses.get('Cc'));
         System.assertEquals(1, flowInvocations, 'Every Flow interview is sent in a single sendEmail');
         System.assert(mismatchError != null && mismatchError.contains('2 Replacement Tokens for 1 Replacement Values'), 'Tokens and values of different sizes make the Flow fail: ' + mismatchError);
+    }
+
+    // In-memory Custom Email Alert on the test template, with its rows, put in EmailService's cache: getAlert never reads the deployed records for it
+    private static void useTestAlert(List<CustomEmailRecipient__mdt> rules) {
+        EmailService.alertsByName.put(ALERT_NAME, new CustomEmailAlert__mdt(DeveloperName = ALERT_NAME, IsActive__c = true, DryRun__c = false, EmailTemplate__c = TEMPLATE_NAME, Sender__c = 'CURRENT_USER', LogFailures__c = true));
+        EmailService.recipientRulesByAlertName.put(ALERT_NAME, rules);
     }
 
     // Apex-built request without template: subject, body, one To address, sent as the running user
@@ -312,11 +302,11 @@ public class EmailServiceTest {
         return request;
     }
 
-    // Flow action input on a real alert, the running user as recipient (some alerts only have record-field recipients, empty on the test records)
-    private static CustomEmailAlertFlowAction.Request newFlowRequest(AlertSample sample, List<String> replacementTokens, List<String> replacementValues) {
+    // Flow action input on the test alert, the running user as recipient
+    private static CustomEmailAlertFlowAction.Request newFlowRequest(Id recordId, List<String> replacementTokens, List<String> replacementValues) {
         CustomEmailAlertFlowAction.Request request = new CustomEmailAlertFlowAction.Request();
-        request.alertName = sample.alertName;
-        request.recordId = sample.recordId;
+        request.alertName = ALERT_NAME;
+        request.recordId = recordId;
         request.recipientId = UserInfo.getUserId();
         request.replacementTokens = replacementTokens;
         request.replacementValues = replacementValues;
@@ -333,34 +323,6 @@ public class EmailServiceTest {
         return null;
     }
 
-    // The org's active alerts whose template object has a test record: the tests use whatever alerts the org has, never a given one or a given number
-    private static List<AlertSample> getAlertSamples() {
-        List<CustomEmailAlert__mdt> alerts = [SELECT DeveloperName, EmailTemplate__c FROM CustomEmailAlert__mdt WHERE IsActive__c = true ORDER BY DeveloperName];
-        Set<String> templateNames = new Set<String>();
-        for (CustomEmailAlert__mdt alert : alerts) templateNames.add(alert.EmailTemplate__c);
-        Map<String, String> objectsByTemplate = getObjectsByTemplate(templateNames);
-        Map<String, Id> recordIdsByObject = new Map<String, Id>();
-        for (String objectName : new Set<String>(objectsByTemplate.values())) {
-            List<SObject> records = objectName == null ? new List<SObject>() : Database.query('SELECT Id FROM ' + objectName + ' LIMIT 1');
-            if (!records.isEmpty()) recordIdsByObject.put(objectName, records[0].Id);
-        }
-
-        List<AlertSample> samples = new List<AlertSample>();
-        for (CustomEmailAlert__mdt alert : alerts) {
-            Id recordId = recordIdsByObject.get(objectsByTemplate.get(alert.EmailTemplate__c));
-            if (recordId != null) samples.add(new AlertSample(alert.DeveloperName, alert.EmailTemplate__c, recordId));
-        }
-        System.assert(!samples.isEmpty(), 'The tests need at least one active Custom Email Alert with a Lightning template whose object has a test record');
-        return samples;
-    }
-
-    // Object of each Lightning template (RelatedEntityType); Classic templates have none
-    private static Map<String, String> getObjectsByTemplate(Set<String> templateNames) {
-        Map<String, String> objectsByTemplate = new Map<String, String>();
-        for (EmailTemplate template : [SELECT DeveloperName, RelatedEntityType FROM EmailTemplate WHERE DeveloperName IN :templateNames]) objectsByTemplate.put(template.DeveloperName, template.RelatedEntityType);
-        return objectsByTemplate;
-    }
-
     // To / Cc / Bcc addresses (lower-case) of the messages of each request, the request being known by its subject
     private static Map<String, Map<String, Set<String>>> getAddressesBySubject(List<Messaging.SingleEmailMessage> emails) {
         Map<String, Map<String, Set<String>>> addressesBySubject = new Map<String, Map<String, Set<String>>>();
@@ -374,67 +336,12 @@ public class EmailServiceTest {
         return addressesBySubject;
     }
 
-    // Active Custom Email Recipients of the org that would fail when sent: unknown queue, group or Apex class, record field or condition invalid on the object of their alert's or Teams message's template
-    private static List<String> getInvalidRules() {
-        List<CustomEmailRecipient__mdt> rules = [SELECT DeveloperName, Type__c, Value__c, Condition__c, CustomEmailAlert__r.EmailTemplate__c, CustomTeamsMessage__r.MessageTemplate__c FROM CustomEmailRecipient__mdt WHERE IsActive__c = true];
-        Set<String> templateNames = new Set<String>();
-        Set<String> groupNames = new Set<String>();
-        for (CustomEmailRecipient__mdt rule : rules) {
-            templateNames.add(rule.CustomEmailAlert__r.EmailTemplate__c);
-            templateNames.add(rule.CustomTeamsMessage__r.MessageTemplate__c);
-            groupNames.add(rule.Value__c.trim());
-        }
-        Map<String, String> objectsByTemplate = getObjectsByTemplate(templateNames);
-        Set<String> existingGroups = new Set<String>();
-        for (Group existingGroup : [SELECT Type, DeveloperName FROM Group WHERE DeveloperName IN :groupNames AND Type IN ('Queue', 'Regular')]) existingGroups.add(existingGroup.Type + '|' + existingGroup.DeveloperName);
-
-        List<String> invalidRules = new List<String>();
-        for (CustomEmailRecipient__mdt rule : rules) {
-            for (String templateName : new List<String>{ rule.CustomEmailAlert__r.EmailTemplate__c, rule.CustomTeamsMessage__r.MessageTemplate__c }) {
-                String error = getRuleError(rule, objectsByTemplate.get(templateName), existingGroups);
-                if (error != null) invalidRules.add(rule.DeveloperName + ': ' + error);
-            }
-        }
-        return invalidRules;
-    }
-
-    // Null when the row is valid; its record field and condition are checked only when its template has an object (Lightning)
-    private static String getRuleError(CustomEmailRecipient__mdt rule, String objectName, Set<String> existingGroups) {
-        String value = rule.Value__c.trim();
-        if (rule.Type__c == 'Queue' && !existingGroups.contains('Queue|' + value)) return 'queue ' + value + ' not found';
-        if (rule.Type__c == 'PublicGroup' && !existingGroups.contains('Regular|' + value)) return 'public group ' + value + ' not found';
-        if (rule.Type__c == 'Apex' && !(Type.forName(value)?.newInstance() instanceof EmailService.RecipientResolver)) return value + ' is not an Apex class implementing EmailService.RecipientResolver';
-        if (objectName == null) return null;
-
-        try {
-            if (rule.Type__c == 'RecordField') Database.query('SELECT ' + value + ' FROM ' + objectName + ' LIMIT 0');
-            if (String.isNotBlank(rule.Condition__c)) Formula.builder().withType(((SObject) Type.forName(objectName).newInstance()).getSObjectType()).withReturnType(FormulaEval.FormulaReturnType.BOOLEAN).withFormula(rule.Condition__c).build();
-        }
-        catch (Exception e) {
-            return e.getMessage();
-        }
-        return null;
-    }
-
     // Apex row of testBuild: the running user for every record
     public class RunningUserResolver implements EmailService.RecipientResolver {
         public Map<Id, Set<Id>> getUserIds(Set<Id> recordIds) {
             Map<Id, Set<Id>> userIdsByRecordId = new Map<Id, Set<Id>>();
             for (Id recordId : recordIds) userIdsByRecordId.put(recordId, new Set<Id>{ UserInfo.getUserId() });
             return userIdsByRecordId;
-        }
-    }
-
-    // A real alert of the org, its template and a test record of the template's object
-    private class AlertSample {
-        public String alertName;
-        public String templateName;
-        public Id recordId;
-
-        public AlertSample(String alertName, String templateName, Id recordId) {
-            this.alertName = alertName;
-            this.templateName = templateName;
-            this.recordId = recordId;
         }
     }
 }

@@ -2,7 +2,13 @@
 <LightningComponentBundle xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>66.0</apiVersion>
     <isExposed>true</isExposed>
+    <masterLabel>Custom Approval History</masterLabel>
     <targets>
         <target>lightning__RecordPage</target>
     </targets>
+    <targetConfigs>
+        <targetConfig targets="lightning__RecordPage">
+            <property name="lookupFieldApiName" type="String" label="Lookup Field API Name" description="Optional. API name of a lookup of this record (e.g. Agreement__c on a Grid): the approvals of the looked-up record are listed too, read-only, with a button to open that record."/>
+        </targetConfig>
+    </targetConfigs>
 </LightningComponentBundle>

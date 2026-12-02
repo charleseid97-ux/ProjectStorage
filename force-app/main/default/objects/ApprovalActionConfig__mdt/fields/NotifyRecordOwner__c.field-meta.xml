@@ -2,9 +2,9 @@
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>NotifyRecordOwner__c</fullName>
     <defaultValue>false</defaultValue>
-    <description>When checked, the email alert is sent to the owner of the record under approval (the OwnerId field on the target object). Used only when ActionKind__c = EmailAlert.</description>
+    <description>When checked, the owner of the record under approval (OwnerId of the target object) is added to the email of the Custom Email Alert. Used only when ActionKind__c = EmailAlert.</description>
     <fieldManageability>SubscriberControlled</fieldManageability>
-    <inlineHelpText>Sends to the user in the OwnerId field of the target record. If the record is owned by a queue, the queue members are resolved and notified individually.</inlineHelpText>
+    <inlineHelpText>Adds the user in the OwnerId field of the target record. If the record is owned by a queue, its members are added.</inlineHelpText>
     <label>Notify Record Owner</label>
     <type>Checkbox</type>
 </CustomField>

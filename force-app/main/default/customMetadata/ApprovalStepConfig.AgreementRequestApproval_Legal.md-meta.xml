@@ -8,7 +8,7 @@
     </values>
     <values>
         <field>EntryCriteria__c</field>
-        <value xsi:type="xsd:string">RecordType.DeveloperName IN ('Agreement','Request_Agreement','Request_Agreement_Full','Sub_distributor_Agreement','Sub_distributor_Agreement_Request','Sub_distributor_Agreement_Request_Full')</value>
+        <value xsi:type="xsd:string">OR(RecordType.DeveloperName = &apos;Agreement&apos;, RecordType.DeveloperName = &apos;Sub_distributor_Agreement&apos;)</value>
     </values>
     <values>
         <field>ProcessConfig__c</field>

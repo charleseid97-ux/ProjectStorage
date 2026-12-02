@@ -15,16 +15,8 @@
         <value xsi:type="xsd:string">InitialSubmission</value>
     </values>
     <values>
-        <field>AdditionalQueues__c</field>
-        <value xsi:nil="true"/>
-    </values>
-    <values>
-        <field>AdditionalUsers__c</field>
-        <value xsi:type="xsd:string">seb.prod@carmignac.com,ceid1-crm@carmignac.com</value>
-    </values>
-    <values>
-        <field>EmailTemplateName__c</field>
-        <value xsi:type="xsd:string">GridAmendmentPendingApprovalV2</value>
+        <field>CustomEmailAlert__c</field>
+        <value xsi:type="xsd:string">GridAmendmentPendingApproval</value>
     </values>
     <values>
         <field>ExecutionOrder__c</field>

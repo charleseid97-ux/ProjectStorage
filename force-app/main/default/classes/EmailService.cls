@@ -21,8 +21,8 @@
  *                  with Teams wording in the banner and errors and no recipient record (every recipient is an address). build(requests, requestByEmail) tells which request each message belongs to.
  * @author Charles EID
  * @testClass EmailServiceTest
- * @coverage 97%   [12-11-26]
- * @lastModifiedBy Charles EID   [12-11-26]
+ * @coverage 97%   [01-12-26]
+ * @lastModifiedBy Charles EID   [01-12-26]
 ────────────────────────────────────── */
 public without sharing class EmailService {
 
@@ -46,8 +46,10 @@ public without sharing class EmailService {
     private static final String APEX_RESOLVER = 'Apex';
 
     // Loaded once per alert per transaction: a bulk Flow builds one request per record with the same alert
-    private static Map<String, CustomEmailAlert__mdt> alertsByName = new Map<String, CustomEmailAlert__mdt>();
-    private static Map<String, List<CustomEmailRecipient__mdt>> recipientRulesByAlertName = new Map<String, List<CustomEmailRecipient__mdt>>();
+    @TestVisible
+    private static Map<String, CustomEmailAlert__mdt> alertsByName = new Map<String, CustomEmailAlert__mdt>(); // Tests: an in-memory alert put here is used instead of the deployed records (never read from the org)
+    @TestVisible
+    private static Map<String, List<CustomEmailRecipient__mdt>> recipientRulesByAlertName = new Map<String, List<CustomEmailRecipient__mdt>>(); // Tests: the in-memory rows of that alert
     // Compiled once per condition and object per transaction
     private static Map<String, FormulaEval.FormulaInstance> conditionsByKey = new Map<String, FormulaEval.FormulaInstance>();
     private static Map<String, Id> orgWideIdsByAddress = new Map<String, Id>();

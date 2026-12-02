@@ -3,12 +3,20 @@
     <label>Agreement Request Approval</label>
     <protected>false</protected>
     <values>
+        <field>EntryCriteria__c</field>
+        <value xsi:type="xsd:string">AND(OR(RecordType.DeveloperName = &apos;Request_Agreement_Full&apos;, RecordType.DeveloperName = &apos;Sub_distributor_Agreement_Request_Full&apos;, RecordType.DeveloperName = &apos;Investor_without_Agreement_Request_Full&apos;), OR(GridRequested__c, NoGridRequired__c))</value>
+    </values>
+    <values>
         <field>InboxDisplayFields__c</field>
         <value xsi:type="xsd:string">ConventionName__c</value>
     </values>
     <values>
         <field>ObjectType__c</field>
         <value xsi:type="xsd:string">Convention__c</value>
+    </values>
+    <values>
+        <field>SubmitPermission__c</field>
+        <value xsi:type="xsd:string">SubmitAgreementRequestApproval</value>
     </values>
     <values>
         <field>TargetLabelFieldApiName__c</field>

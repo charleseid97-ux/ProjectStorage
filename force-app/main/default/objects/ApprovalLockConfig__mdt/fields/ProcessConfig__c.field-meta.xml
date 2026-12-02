@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>ProcessConfig__c</fullName>
+    <description>The approval process this lock belongs to. The locked object is the process&apos;s ObjectType__c. The lock applies while the record has a Pending approval of this process, and also, when StatusFieldApiName__c is set, whenever the record&apos;s status is one of LockingStatuses__c (e.g. an Approved record stays locked).</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <inlineHelpText>Approval process whose pending approvals lock the record. Its Object Type is the locked object.</inlineHelpText>
+    <label>Process Config</label>
+    <referenceTo>ApprovalProcessConfig__mdt</referenceTo>
+    <relationshipLabel>Approval Lock Configs</relationshipLabel>
+    <relationshipName>ApprovalLockConfigs</relationshipName>
+    <required>true</required>
+    <type>MetadataRelationship</type>
+    <unique>false</unique>
+</CustomField>

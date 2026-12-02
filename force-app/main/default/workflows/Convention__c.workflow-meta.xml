@@ -2017,7 +2017,7 @@
             <name>Agreement_Legal_Notification</name>
             <type>Alert</type>
         </actions>
-        <active>true</active>
+        <active>false</active>
         <criteriaItems>
             <field>Convention__c.IS_Approved__c</field>
             <operation>equals</operation>
@@ -2185,7 +2185,7 @@
             <name>Agreement_Approval_GHOS</name>
             <type>FieldUpdate</type>
         </actions>
-        <active>true</active>
+        <active>false</active>
         <criteriaItems>
             <field>Convention__c.RecordTypeId</field>
             <operation>equals</operation>

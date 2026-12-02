@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Allows submitting an Agreement (Convention__c) to the custom approval process AgreementRequestApproval (Intermediary, Sub-distributor and Investor without Agreement requests). Read by ApprovalProcessConfig__mdt.SubmitPermission__c.</description>
+    <isLicensed>false</isLicensed>
+    <label>Submit Agreement Request Approval</label>
+</CustomPermission>

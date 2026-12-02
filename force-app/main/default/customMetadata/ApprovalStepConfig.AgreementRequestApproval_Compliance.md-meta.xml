@@ -8,7 +8,7 @@
     </values>
     <values>
         <field>EntryCriteria__c</field>
-        <value xsi:nil="true"/>
+        <value xsi:type="xsd:string">OR(AND(OR(RecordType.DeveloperName = &apos;Request_Agreement_Full&apos;, RecordType.DeveloperName = &apos;Sub_distributor_Agreement_Request_Full&apos;), OR(FinalRisk__c = &apos;High&apos;, FinalRisk__c = &apos;Medium&apos;)), AND(RecordType.DeveloperName = &apos;Investor_without_Agreement_Request_Full&apos;, ISPICKVAL(Preliminary_Risk_Assesment__c, &apos;High&apos;)))</value>
     </values>
     <values>
         <field>ProcessConfig__c</field>

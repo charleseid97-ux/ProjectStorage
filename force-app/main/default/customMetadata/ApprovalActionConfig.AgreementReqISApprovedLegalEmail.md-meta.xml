@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-    <label>Agreement Termination - Init Submission</label>
+    <label>Agr Req - IS approved - Legal</label>
     <protected>false</protected>
     <values>
         <field>ActionClass__c</field>
@@ -8,31 +8,27 @@
     </values>
     <values>
         <field>ActionKind__c</field>
-        <value xsi:type="xsd:string">FieldUpdate</value>
+        <value xsi:type="xsd:string">EmailAlert</value>
     </values>
     <values>
         <field>ActionType__c</field>
-        <value xsi:type="xsd:string">InitialSubmission</value>
+        <value xsi:type="xsd:string">StepEntry</value>
     </values>
     <values>
-        <field>AdditionalQueues__c</field>
-        <value xsi:nil="true"/>
+        <field>CustomEmailAlert__c</field>
+        <value xsi:type="xsd:string">AgreementLegalNotification</value>
     </values>
     <values>
-        <field>AdditionalUsers__c</field>
-        <value xsi:nil="true"/>
-    </values>
-    <values>
-        <field>EmailTemplateName__c</field>
-        <value xsi:nil="true"/>
+        <field>EntryCriteria__c</field>
+        <value xsi:type="xsd:string">IS_Approved__c</value>
     </values>
     <values>
         <field>ExecutionOrder__c</field>
-        <value xsi:type="xsd:double">1.0</value>
+        <value xsi:type="xsd:double">100.0</value>
     </values>
     <values>
         <field>FieldValue__c</field>
-        <value xsi:type="xsd:string">HOC Approval</value>
+        <value xsi:nil="true"/>
     </values>
     <values>
         <field>IsActive__c</field>
@@ -56,14 +52,14 @@
     </values>
     <values>
         <field>ProcessConfig__c</field>
-        <value xsi:type="xsd:string">AgreementTermination</value>
-    </values>
-    <values>
-        <field>StepConfig__c</field>
         <value xsi:nil="true"/>
     </values>
     <values>
+        <field>StepConfig__c</field>
+        <value xsi:type="xsd:string">AgreementRequestApproval_TopMngt</value>
+    </values>
+    <values>
         <field>TargetFieldApiName__c</field>
-        <value xsi:type="xsd:string">Agreement_Termination_Status__c</value>
+        <value xsi:nil="true"/>
     </values>
 </CustomMetadata>

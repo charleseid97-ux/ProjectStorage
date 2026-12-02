@@ -5,6 +5,8 @@
  *              region-to-queue lookup to HOCApproverResolver.
  * @author Charles EID
  * @implements IApproverResolver
+ * @testClass AgreementTest
+ * @coverage 100%   [01-12-26]
 ────────────────────────────────────── */
 public with sharing class AgreementHOCApproverResolver implements IApproverResolver {
 

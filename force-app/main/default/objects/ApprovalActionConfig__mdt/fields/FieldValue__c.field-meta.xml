@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>FieldValue__c</fullName>
-    <description>Value to set on the target field. Used only when ActionKind__c = FieldUpdate.</description>
-    <externalId>false</externalId>
+    <description>Value to set on the target field, written as text and converted to the field&apos;s type (Utils.convertFieldValue). Checkbox: true / false. Date: YYYY-MM-DD. Date/Time: ISO 8601 (YYYY-MM-DDThh:mm:ssZ). Number, Currency, Percent: decimal with a dot. Picklist and multi-select picklist: API value(s), multi-select separated by ;. Record Type (RecordTypeId): the record type DeveloperName, portable across orgs. Other lookups: a record Id. Text fields: as is. Blank: clears the field. Used only when ActionKind__c = FieldUpdate.</description>
     <fieldManageability>SubscriberControlled</fieldManageability>
-    <inlineHelpText>Provide the exact string value to assign. For picklist fields, use the API value (not the label). Example: Pending Approval.</inlineHelpText>
+    <inlineHelpText>Format by field type: Checkbox true/false; Date YYYY-MM-DD; Date/Time YYYY-MM-DDThh:mm:ssZ; Number/Currency/Percent 1234.5; Picklist API value; Record Type (RecordTypeId) its DeveloperName, e.g. Sub_distributor_Agreement; other lookups a record Id; text as is. Blank clears the field.</inlineHelpText>
     <label>Field Value</label>
     <length>255</length>
     <required>false</required>

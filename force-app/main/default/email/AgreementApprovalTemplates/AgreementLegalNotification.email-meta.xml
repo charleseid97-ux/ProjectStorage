@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EmailTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <available>true</available>
+    <description>Agreement approved by Investor Services: the Legal team can start preparing it (Custom Email Alert AgreementLegalNotification). Approval tokens from the custom approval engine: {ApprovalComments}, {ApprovalStep}, {ApprovalActor}, {ApprovalRecordLink}.</description>
+    <encodingKey>ISO-8859-1</encodingKey>
+    <name>Agreement - Legal Notification</name>
+    <relatedEntityType>Convention__c</relatedEntityType>
+    <style>none</style>
+    <subject>{{{Convention__c.Name}}} - {{{Convention__c.ConventionName__c}}} - IS approval - Preparation for this Agreement can begin</subject>
+    <type>custom</type>
+    <uiType>SFX</uiType>
+</EmailTemplate>

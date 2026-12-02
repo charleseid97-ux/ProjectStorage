@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>ExemptFields__c</fullName>
-    <description>Field API names this grant exempts from the lock, one per line.</description>
+    <description>Field API names this grant exempts from the lock, one per line. * = every field (the grant fully unlocks the record for its users).</description>
     <fieldManageability>DeveloperControlled</fieldManageability>
-    <inlineHelpText>One field API name per line, e.g. EndDate__c.</inlineHelpText>
+    <inlineHelpText>One field API name per line, e.g. EndDate__c. * = every field.</inlineHelpText>
     <label>Exempt Fields</label>
     <length>32768</length>
     <type>LongTextArea</type>

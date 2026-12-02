@@ -4,7 +4,8 @@
  *              and delegates AgreementGridTimeline__c updates to AgreementGridTimelineUtility.
  * @author Charles EID
  * @testClass GridLifecycleTest
- * @coverage 92%   [29-09-26]
+ * @coverage 90%   [01-12-26]
+ * @lastModifiedBy Charles EID   [30-11-26]
 ────────────────────────────────────── */
 public with sharing class GridUtility {
 
@@ -32,11 +33,6 @@ public with sharing class GridUtility {
 
     public static final String FIELD_EFF_MGT_FEES = 'EffectiveManagementFees__c';
 
-    // CustomApproval__c Status__c values, for GridStandardApprovalMirrorQueueable
-    public static final String CA_STATUS_PENDING  = 'Pending';
-    public static final String CA_STATUS_APPROVED = 'Approved';
-    public static final String CA_STATUS_REJECTED = 'Rejected';
-
     public static final Integer BATCH_SIZE_GRID_DETAIL_REFRESH = 200;
     /** ──────────────────────────────────────
      * @description Single loop over agreements: classifies each into a transition bucket,
@@ -48,7 +44,6 @@ public with sharing class GridUtility {
      *              D) Amendment approved      → field swap + Grid Approved
      *              E) Grid rejected (first or amendment) → Grid Rejected
      *              F) Grid recalled           → AGT → Draft
-     *              G) Agreement Request truly finalized (final step, approved or rejected) → re-mirror only
      ────────────────────────────────────── */
     public static void handleAgreementGridTransitions(List<Convention__c> newAgreements, Map<Id, Convention__c> oldAgreements) {
         Map<Id, String>   gridApprovalUpdates    = new Map<Id, String>();
@@ -59,10 +54,6 @@ public with sharing class GridUtility {
         Map<Id, List<Id>> historicalAgrToGridIds = new Map<Id, List<Id>>(); // Scenario 3: approved but predates active — new AGT → Inactive
         Map<Id, Date>     oldGridEndDates       = new Map<Id, Date>();      // old Grid EndDate set at approval for both Scenario 1 and 2
         Set<Id>           immediateOldGridIds   = new Set<Id>();             // Scenario 2: old Active AGT → Inactive immediately in updateTimelines
-
-        Map<Id, Id>     firstGridApprovalMap  = new Map<Id, Id>();     // agrId → Grid_Request__c (isA or isB — standard AP mirroring)
-        Map<Id, String> firstGridTargetStatus = new Map<Id, String>(); // agrId → target CustomApproval__c Status__c ('Pending' for isA, 'Approved' for isB)
-        Map<Id, String> progressStepLabels    = new Map<Id, String>(); // agrId → Approval_Status__c (label for the pending step, isA only)
 
         List<String> firstGridTerminalStatuses  = new List<String>{AGR_STATUS_PRE_APPROVAL, AGR_STATUS_APPROVAL_COMPLETE, AGR_STATUS_APPROVAL_REJECTED}; // A: excluded from "intermediate"
         List<String> amendmentNonSubmitStatuses = new List<String>{AGR_AMDMT_NEED_SUBMISSION, AGR_AMDMT_APPROVAL_REJECTED, AGR_AMDMT_APPROVED};          // C: excluded from "submitted"
@@ -84,7 +75,7 @@ public with sharing class GridUtility {
         }
 
         String oldStatus, newStatus, oldAmdmt, newAmdmt;
-        Boolean isFirstGrid, isA, isB, isC, isD, isE, isF, isG;
+        Boolean isFirstGrid, isA, isB, isC, isD, isE, isF;
 
         for (Convention__c agr : newAgreements) {
             Convention__c oldAgr = oldAgreements.get(agr.Id);
@@ -101,20 +92,11 @@ public with sharing class GridUtility {
             isD = !isFirstGrid && newAmdmt  == AGR_AMDMT_APPROVED && agr.Grid_Request_Approved__c && !oldAgr.Grid_Request_Approved__c;                                      // D: Amendment approved (transition false → true only)
             isE = newAmdmt  == AGR_AMDMT_APPROVAL_REJECTED && oldAmdmt != AGR_AMDMT_APPROVAL_REJECTED && agr.Grid_Request__c != null;                                       // E: Grid rejected (first or amendment)
             isF = !isFirstGrid && oldAmdmt == AGR_AMDMT_APPROVAL_REQUIRED && newAmdmt == AGR_AMDMT_NEED_SUBMISSION && agr.Grid_Request__c != null;                        // F: Grid recalled
-            isG = !oldAgr.TECH_AgreementRequestFinalized__c && agr.TECH_AgreementRequestFinalized__c;                                                                        // G: Agreement Request truly finalized (final step, approved or rejected) — re-mirror only
 
             // Pending Approval (A or C) — grid + AGT → Pending Approval
             if (isA || isC) {
                 submittedAgrToGridIds.put(agr.Id, new List<Id>{ agr.Grid_Request__c });
                 gridApprovalUpdates.put(agr.Grid_Request__c, GRID_STATUS_PENDING_APPROVAL);
-            }
-            // Standard AP mirroring (A: Pending, B/G: Approved or Rejected) — G fires on either
-            // outcome, so the target status is read off Approval_Status__c rather than assumed.
-            // Grid_Request__c may already be swapped to Grid__c by the time G fires, hence the fallback.
-            if (isA || isB || isG) {
-                firstGridApprovalMap.put(agr.Id, agr.Grid_Request__c != null ? agr.Grid_Request__c : agr.Grid__c);
-                firstGridTargetStatus.put(agr.Id, isA ? CA_STATUS_PENDING : (newStatus == AGR_STATUS_APPROVAL_REJECTED ? CA_STATUS_REJECTED : CA_STATUS_APPROVED));
-                progressStepLabels.put(agr.Id, agr.Approval_Status__c);
             }
             // Approved (B or D) — three scenarios based on chronology and start date
             if (isB || isD) {
@@ -133,7 +115,6 @@ public with sharing class GridUtility {
 
         updateGrids(gridApprovalUpdates, oldGridEndDates);
         AgreementGridTimelineUtility.updateTimelines(submittedAgrToGridIds, approvedAgrToGridIds, rejectedAgrToGridIds, recalledAgrToGridIds, historicalAgrToGridIds, immediateOldGridIds);
-        mirrorApprovalProcess(firstGridApprovalMap, firstGridTargetStatus, progressStepLabels);
     }
 
     /** ──────────────────────────────────────
@@ -160,13 +141,6 @@ public with sharing class GridUtility {
                 terminatingAgreements.get(grid.Agreement__c).addError(System.Label.Grid_EndDateRequiredOnTermination);
             }
         }
-    }
-
-    // Mirrors the Agreement Request's standard approval process (progress/final) onto CustomApproval__c —
-    // a separate concern from the grid/AGT lifecycle handled above, kept as its own unit for clarity.
-    private static void mirrorApprovalProcess(Map<Id, Id> agreementToGridMap, Map<Id, String> targetStatusByAgreement, Map<Id, String> pendingStepLabels) {
-        if (agreementToGridMap.isEmpty()) return;
-        System.enqueueJob(new GridStandardApprovalMirrorQueueable(agreementToGridMap, targetStatusByAgreement, pendingStepLabels));
     }
 
     private static void handleApprovalTransition(Convention__c agr,

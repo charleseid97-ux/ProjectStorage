@@ -1,8 +1,13 @@
 /**
- * @description       :
+ * @description       : Tests of the Agreement (Convention__c) trigger, AgreementTriggerHandler and SM034_AgreementService: account roll-ups, default roles and rebate contact, required fields,
+ *                      approval validations on the custom approval steps (KYD and risk level at DCO-DO, Compliance Clearing at Compliance), the HOC and Top Management approver resolvers,
+ *                      related contacts and termination of child agreements.
  * @author            : Thanina YAYA
- * @last modified on  : 08-06-2026
- * @last modified by  : Charles EID
+ * @covers SM034_AgreementService   80%   [02-12-26]
+ * @covers AgreementTriggerHandler   85%   [02-12-26]
+ * @covers AgreementHOCApproverResolver   100%   [02-12-26]
+ * @covers AgreementTopManagementApproverResolver   100%   [02-12-26]
+ * @lastModifiedBy Charles EID   [02-12-26]
 **/
 @isTest
 public class AgreementTest {
@@ -99,15 +104,19 @@ public class AgreementTest {
         };
         insert aggList;
 
+        // The related contacts update their agreement (rebate contact roll-ups) through every Convention__c trigger: their own limits keep the setup under 80% of the SOQL limit
+        Test.startTest();
+
         Contact newContact = new Contact(
             Email = CONTACT_EMAIL, Salutation = 'Ms', LastName = 'User', Source__c = 'Event'
         );
         insert newContact;
-
         insert new List<ConventionRelatedContact__c>{
             new ConventionRelatedContact__c(Contact__c = newContact.Id, Role__c = ROLE_REBATE_IS,  Convention__c = masterAgreement.Id),
             new ConventionRelatedContact__c(Contact__c = newContact.Id, Role__c = ROLE_REALLOC_IS, Convention__c = masterAgreement.Id)
         };
+
+        Test.stopTest();
     }
 
     // ─── Query helpers ────────────────────────────────────────────────────────
@@ -158,39 +167,53 @@ public class AgreementTest {
         Test.stopTest();
     }
 
-    // ─── testHandleBeforeUpdate ───────────────────────────────────────────────
-    @isTest
-    static void testHandleBeforeUpdate() {
-        Convention__c subAgreement = getSubAgreement();
-
-        Test.startTest();
-        SM034_AgreementService.handleBeforeUpdate(new List<Convention__c>{ subAgreement }, new Map<Id, Convention__c>{ subAgreement.Id => subAgreement });
-        Test.stopTest();
-    }
-
-    // ─── testServiceValidations ───────────────────────────────────────────────
-    @isTest
-    static void testServiceValidations() {
-        Convention__c masterAgreement = getMasterAgreement();
-        Convention__c subAgreement    = getSubAgreement();
-
-        Test.startTest();
-        SM034_AgreementService.isAgreementRoleValidated(masterAgreement, subAgreement);
-        SM034_AgreementService.validateRequestISApprovalKYD(masterAgreement, subAgreement);
-        SM034_AgreementService.validateRequestISApprovalRiskLevel(masterAgreement);
-        SM034_AgreementService.validateRequestComplianceApproval(masterAgreement);
-        Test.stopTest();
-    }
-
     // ─── testApprovedAction ───────────────────────────────────────────────────
+    // US-20095: the custom approval steps validated when an agreement leaves them (the test's own pending CustomApproval__c records): DCO-DO checks the KYD and the risk level, Compliance the Compliance Clearing; a grid at its Legal step counts for its agreement
+    // The approvers of the HOC and Top Management steps (Agreement resolvers): an agreement's queue as configured in the org (not asserted), nobody without a record
+    // The before update service (handleBeforeUpdate) on an agreement that is not being submitted
     @isTest
     static void testApprovedAction() {
         Convention__c masterAgreement = getMasterAgreement();
         Convention__c subAgreement    = getSubAgreement();
+        Convention__c secondAgreement = getSecondAgreement();
+        Grid__c subAgreementGrid = new Grid__c(Name = 'Sub-agreement grid', ActiveGrid__c = true, Agreement__c = subAgreement.Id);
+        insert subAgreementGrid;
+        insert new List<CustomApproval__c>{
+            CustomApprovalHistoryUtility.createCustomApproval(masterAgreement.Id, 'AgreementRequestApproval', CustomApprovalHistoryUtility.STATUS_PENDING, UserInfo.getUserId(), SM034_AgreementService.STEP_REQUEST_DCODO, null, false, null),
+            CustomApprovalHistoryUtility.createCustomApproval(secondAgreement.Id, 'AgreementRequestApproval', CustomApprovalHistoryUtility.STATUS_PENDING, UserInfo.getUserId(), SM034_AgreementService.STEP_REQUEST_COMPLIANCE, null, false, null),
+            CustomApprovalHistoryUtility.createCustomApproval(subAgreementGrid.Id, 'GridAmendment', CustomApprovalHistoryUtility.STATUS_PENDING, UserInfo.getUserId(), 'GridAmendment_Legal', null, false, null)
+        };
+        // The master leaves DCO Approval, the second agreement leaves Compliance Approval (both approved); the sub-agreement doesn't change its status
+        Map<Id, Convention__c> oldAgreements = new Map<Id, Convention__c>{ masterAgreement.Id => masterAgreement.clone(true), secondAgreement.Id => secondAgreement.clone(true), subAgreement.Id => subAgreement.clone(true) };
+        oldAgreements.get(masterAgreement.Id).Approval_Status__c = 'DCO Approval';
+        oldAgreements.get(secondAgreement.Id).Approval_Status__c = 'Compliance Approval';
+        masterAgreement.Approval_Status__c = 'Compliance Approval';
+        masterAgreement.Preliminary_Risk_Assesment__c = null;
+        secondAgreement.Approval_Status__c = 'Global Head of Sales Approval';
+        secondAgreement.Compliance_Clearing__c = false;
+        Map<Id, Convention__c> newAgreements = new Map<Id, Convention__c>{ masterAgreement.Id => masterAgreement, secondAgreement.Id => secondAgreement, subAgreement.Id => subAgreement };
 
         Test.startTest();
-        SM034_AgreementService.approvedAction(masterAgreement, subAgreement, 'Status 1', 'Status 2');
+
+        Boolean isApproved = SM034_AgreementService.approvedAction(masterAgreement, oldAgreements.get(masterAgreement.Id), 'Compliance Approval', 'DCO Approval');
+        Map<Id, List<String>> stepsByAgreementId = SM034_AgreementService.getAgreementToPendingStepsMap(newAgreements, oldAgreements);
+        SM034_AgreementService.validateAgreementWhenApproved(newAgreements, oldAgreements);
+        List<Id> hocApprovers = new AgreementHOCApproverResolver().resolve(masterAgreement.Id);
+        List<Id> topManagementApprovers = new AgreementTopManagementApproverResolver().resolve(masterAgreement.Id);
+        List<Id> hocWithoutRecord = new AgreementHOCApproverResolver().resolve(null);
+        List<Id> topManagementWithoutRecord = new AgreementTopManagementApproverResolver().resolve(null);
+        SM034_AgreementService.handleBeforeUpdate(new List<Convention__c>{ subAgreement }, new Map<Id, Convention__c>{ subAgreement.Id => oldAgreements.get(subAgreement.Id) });
+
         Test.stopTest();
+
+        System.assert(isApproved, 'DCO Approval to Compliance Approval approves the DCO step');
+        System.assertEquals(new List<String>{ SM034_AgreementService.STEP_REQUEST_DCODO }, stepsByAgreementId.get(masterAgreement.Id), 'The agreement\'s own pending step, read when its status changes');
+        System.assertEquals(new List<String>{ 'GridAmendment_Legal' }, stepsByAgreementId.get(subAgreement.Id), 'Its grid\'s pending Legal step');
+        System.assertEquals(2, masterAgreement.getErrors().size(), 'Leaving DCO-DO without a completed KYD nor a risk level: 2 errors');
+        System.assertEquals(1, secondAgreement.getErrors().size(), 'Leaving Compliance without Compliance Clearing: 1 error');
+        System.assertNotEquals(null, hocApprovers, 'The HOC resolver always returns a list (the region\'s queue, or nobody)');
+        System.assertNotEquals(null, topManagementApprovers, 'The Top Management resolver always returns a list (the legal entity\'s queue, or nobody)');
+        System.assert(hocWithoutRecord.isEmpty() && topManagementWithoutRecord.isEmpty(), 'No agreement: no approver');
     }
 
     // ─── testCreateRoles ──────────────────────────────────────────────────────
@@ -208,13 +231,23 @@ public class AgreementTest {
     }
 
     // ─── testDeleteRelatedContacts ────────────────────────────────────────────
+    // The related contact trigger on delete, and its handler's unused events
     @isTest
     static void testDeleteRelatedContacts() {
         List<ConventionRelatedContact__c> CRCList = [SELECT Id FROM ConventionRelatedContact__c];
+        AgreementRelatedContactTriggerHandler handler = new AgreementRelatedContactTriggerHandler();
 
         Test.startTest();
+
         delete CRCList;
+        handler.AfterDelete(null);
+        handler.AfterUndelete(null);
+        handler.beforeUpdate(null, null);
+        handler.BeforeInsert(null);
+
         Test.stopTest();
+
+        System.assertEquals(0, [SELECT COUNT() FROM ConventionRelatedContact__c WHERE Id IN :CRCList], 'The related contacts are deleted');
     }
 
     // ─── testTerminated ───────────────────────────────────────────────────────
@@ -233,15 +266,5 @@ public class AgreementTest {
         Test.startTest();
         update masterAgreement;
         Test.stopTest();
-    }
-
-    // ─── doTestUnusedHandler ──────────────────────────────────────────────────
-    @isTest
-    static void doTestUnusedHandler() {
-        AgreementRelatedContactTriggerHandler handler = new AgreementRelatedContactTriggerHandler();
-        handler.AfterDelete(null);
-        handler.AfterUndelete(null);
-        handler.beforeUpdate(null, null);
-        handler.BeforeInsert(null);
     }
 }

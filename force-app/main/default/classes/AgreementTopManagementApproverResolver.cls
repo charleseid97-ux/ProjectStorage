@@ -4,6 +4,8 @@
  *              legal-entity-to-queue lookup to TopManagementApproverResolver.
  * @author Charles EID
  * @implements IApproverResolver
+ * @testClass AgreementTest
+ * @coverage 100%   [01-12-26]
 ────────────────────────────────────── */
 public with sharing class AgreementTopManagementApproverResolver implements IApproverResolver {
 
