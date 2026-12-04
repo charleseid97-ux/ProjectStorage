@@ -1,27 +1,41 @@
 /** ──────────────────────────────────────
  * @description Lightning Web Component controller for the Disclaimer Builder screen.
- *              Searches the Footnote / End Disclaimer Narrative__c records matching the selected Country / Language / Media and, per Type, the selected Sub Types (Type => Sub Types map, as many Types as the picklist holds),
- *                plus the "Logical Rule" narratives matching the same filters whose rule passes for the selected products (DisclaimerLogicalRules, only called when some are found).
- *              Concatenates their Content__c per Footnote / End Disclaimer bucket, and persists the resulting Disclaimer__c + DisclaimerDetail__c records.
- *              Builder options: Country / Language / Media from the field describe (step 1), and per record type the Type => Sub Types sections offered in step 2,
+ *              Each Narrative Type is searched as its DisclaimerTypeSetting__mdt says (a Type without an active setting is never searched):
+ *                Selection: the narratives matching the selected Countries / Language / Media with the Sub Types selected in the Type's step 2 box (Type => Sub Types map);
+ *                Logical Rule: the narratives matching the same filters whose rule passes for the selected products (DisclaimerLogicalRules, only called when some are found);
+ *                Default: the narratives of the selected countries or without country, in the selected language, whatever the media, products and Sub Types.
+ *              Concatenates their Content__c per Footnote / End Disclaimer bucket, and persists the resulting Disclaimer__c (country labels) + DisclaimerDetail__c records.
+ *              Builder options: Country / Language / Media from the field describe (step 1), and per record type the step 2 boxes of the Selection Types, in their setting order, with their label and filter type,
  *                built from the narratives matching the step 1 settings (same filter as the search, so every Sub Type offered finds narratives), the Sub Types active and valid for their Type (dependency).
  * @author Charles EID
  * @testClass DisclaimerBuilderControllerTest
- * @coverage 100%   [26-11-26]
- * @lastModifiedBy Charles EID   [26-11-26]
+ * @coverage 100%   [04-12-26]
+ * @lastModifiedBy Charles EID   [04-12-26]
  ────────────────────────────────────── */
 public with sharing class DisclaimerBuilderController {
 
     @TestVisible
-    private static final String LOGICAL_RULE_TYPE = DisclaimerLogicalRules.LOGICAL_RULE_TYPE;
-    @TestVisible
     private static final String FOOTNOTE_RECORD_TYPE = 'FootnoteDisclaimer';
     @TestVisible
     private static final String END_DISCLAIMER_RECORD_TYPE = 'EndDisclaimer';
+    @TestVisible
+    private static final String SELECTION_BEHAVIOR = 'Selection';
+    @TestVisible
+    private static final String LOGICAL_RULE_BEHAVIOR = 'Logical Rule';
+    @TestVisible
+    private static final String DEFAULT_BEHAVIOR = 'Default';
+    @TestVisible
+    private static final String DUAL_COLUMN_FILTER = 'Dual-column';
     // Type__c and SubType__c values in picklist order: a Type's position is its bit in the Sub Types' dependency bitmap (validFor)
     private static final List<Schema.PicklistEntry> TYPE_ENTRIES = Narrative__c.Type__c.getDescribe().getPicklistValues();
     private static final List<Schema.PicklistEntry> SUB_TYPE_ENTRIES = Narrative__c.SubType__c.getDescribe().getPicklistValues();
+    // Active Type__c entries by lower-case value: a setting's Type is matched to its picklist value whatever its case
+    private static final Map<String, Schema.PicklistEntry> TYPE_ENTRY_BY_VALUE = getActiveEntryByValue(TYPE_ENTRIES);
     private static final String HEX_DIGITS = '0123456789abcdef';
+
+    // Type settings given by the tests (custom metadata records cannot be inserted); otherwise the active records in their order, queried once
+    @TestVisible
+    private static List<DisclaimerTypeSetting__mdt> typeSettings;
 
     // Step 1 options (active Country, Language and Media values from the field describe), the record types of the tabs, and the valid products.
     @AuraEnabled(cacheable=true)
@@ -40,12 +54,12 @@ public with sharing class DisclaimerBuilderController {
         return options;
     }
 
-    // Step 2 Type sections of each record type: only the Type / Sub Type pairs used by the narratives matching the step 1 settings (Logical Rule left out).
+    // Step 2 Type sections of each record type: only the Selection Types, with the Sub Types used by the narratives matching the step 1 settings.
     @AuraEnabled
     public static ContentOptions getContentOptions(String criteriaJson) {
         DisclaimerCriteria criteria = (DisclaimerCriteria) JSON.deserialize(criteriaJson, DisclaimerCriteria.class);
-        Map<String, Object> binds = new Map<String, Object>{ 'logicalRuleType' => LOGICAL_RULE_TYPE };
-        String narrativeQuery = 'SELECT RecordType.DeveloperName, Type__c, SubType__c FROM Narrative__c WHERE ' + getSettingsCondition(criteria, binds) + ' AND Type__c != :logicalRuleType AND SubType__c != null';
+        Map<String, Object> binds = new Map<String, Object>{ 'selectionTypes' => getTypes(SELECTION_BEHAVIOR) };
+        String narrativeQuery = 'SELECT RecordType.DeveloperName, Type__c, SubType__c FROM Narrative__c WHERE ' + getRecordTypeCondition(criteria, binds) + ' AND ' + getSettingsCondition(criteria, binds) + ' AND Type__c IN :selectionTypes AND SubType__c != null';
         List<Narrative__c> narratives = Database.queryWithBinds(narrativeQuery, binds, AccessLevel.USER_MODE);
 
         // Type => Sub Types used by the narratives of each record type
@@ -72,31 +86,40 @@ public with sharing class DisclaimerBuilderController {
     @AuraEnabled
     public static NarrativeSearchResult searchNarratives(String criteriaJson) {
         DisclaimerCriteria criteria = (DisclaimerCriteria) JSON.deserialize(criteriaJson, DisclaimerCriteria.class);
+        Set<String> selectionTypes = getTypes(SELECTION_BEHAVIOR);
+        Set<String> logicalRuleTypes = getTypes(LOGICAL_RULE_BEHAVIOR);
+        Set<String> defaultTypes = getTypes(DEFAULT_BEHAVIOR);
 
-        // One branch per Type with selected Sub Types, plus every Logical Rule narrative (its rule decides afterwards, the Logical Rule key sent by the client is ignored)
-        Map<String, Object> binds = new Map<String, Object>{ 'logicalRuleType' => LOGICAL_RULE_TYPE };
+        // One branch per Selection Type with selected Sub Types (other keys sent by the client are ignored), plus every narrative of a Logical Rule Type (its rule decides afterwards)
+        Map<String, Object> binds = new Map<String, Object>{ 'logicalRuleTypes' => logicalRuleTypes };
         List<String> typeConditions = new List<String>();
         for (String typeName : criteria.subTypesByType.keySet()) {
             List<String> subTypes = criteria.subTypesByType.get(typeName);
-            if (typeName == LOGICAL_RULE_TYPE || subTypes == null || subTypes.isEmpty()) continue;
+            if (!selectionTypes.contains(typeName) || subTypes == null || subTypes.isEmpty()) continue;
             Integer index = typeConditions.size();
             typeConditions.add('(Type__c = :type' + index + ' AND SubType__c IN :subTypes' + index + ')');
             binds.put('type' + index, typeName);
             binds.put('subTypes' + index, subTypes);
         }
-        typeConditions.add('Type__c = :logicalRuleType');
+        if (!logicalRuleTypes.isEmpty()) typeConditions.add('Type__c IN :logicalRuleTypes');
 
+        // Narratives of the step 1 settings for these Types, plus the Default narratives
+        List<String> searchConditions = new List<String>();
+        if (!typeConditions.isEmpty()) searchConditions.add('(' + getSettingsCondition(criteria, binds) + ' AND (' + String.join(typeConditions, ' OR ') + '))');
+        if (!defaultTypes.isEmpty()) searchConditions.add('(' + getDefaultCondition(criteria, defaultTypes, binds) + ')');
         NarrativeSearchResult result = new NarrativeSearchResult();
+        if (searchConditions.isEmpty()) return result;
+
         String narrativeQuery = 'SELECT Id, Content__c, RecordType.DeveloperName, Type__c, SubType__c, Product__c'
                               + ' FROM Narrative__c'
-                              + ' WHERE ' + getSettingsCondition(criteria, binds)
-                              + ' AND (' + String.join(typeConditions, ' OR ') + ')'
+                              + ' WHERE ' + getRecordTypeCondition(criteria, binds)
+                              + ' AND (' + String.join(searchConditions, ' OR ') + ')'
                               + ' ORDER BY DisplayOrder__c NULLS LAST, Name';
         List<Narrative__c> foundNarratives = Database.queryWithBinds(narrativeQuery, binds, AccessLevel.USER_MODE);
 
         List<Narrative__c> narratives;
         try {
-            narratives = DisclaimerLogicalRules.filter(foundNarratives, criteria.products);
+            narratives = DisclaimerLogicalRules.filter(foundNarratives, criteria.products, logicalRuleTypes);
         }
         catch (DisclaimerLogicalRules.LogicalRuleException e) {
             AuraHandledException auraException = new AuraHandledException(e.getMessage());
@@ -127,7 +150,7 @@ public with sharing class DisclaimerBuilderController {
             SelectedProducts__c         = String.join(criteria.products, ', '),
             SelectedTypesAndSubtypes__c = JSON.serializePretty(criteria.subTypesByType),
             SelectedMedia__c            = String.join(criteria.media, ', '),
-            SelectedCountry__c          = criteria.country,
+            SelectedCountry__c          = getCountryLabels(criteria.countries),
             SelectedLanguage__c         = criteria.language
         );
         insert disclaimer;
@@ -151,19 +174,71 @@ public with sharing class DisclaimerBuilderController {
         return disclaimer.Id;
     }
 
-    // Narratives of the disclaimer record types (or the criteria's one) for the step 1 settings, no media selected meaning narratives without media. Shared by the Type sections and the search, so every Sub Type offered finds narratives.
-    private static String getSettingsCondition(DisclaimerCriteria criteria, Map<String, Object> binds) {
+    // Type settings: the ones given by the tests, otherwise the active records ordered by Sort Order then label
+    private static List<DisclaimerTypeSetting__mdt> getTypeSettings() {
+        if (typeSettings == null) typeSettings = [SELECT Type__c, SearchBehavior__c, FilterType__c, Label__c FROM DisclaimerTypeSetting__mdt WHERE IsActive__c = true ORDER BY SortOrder__c NULLS LAST, MasterLabel];
+        return typeSettings;
+    }
+
+    // Active Type__c entry of a setting's Type, null when the Type is not an active picklist value (the setting is then ignored)
+    private static Schema.PicklistEntry getTypeEntry(DisclaimerTypeSetting__mdt setting) {
+        return String.isBlank(setting.Type__c) ? null : TYPE_ENTRY_BY_VALUE.get(setting.Type__c.toLowerCase());
+    }
+
+    // Type__c picklist values of the settings with the given search behavior
+    private static Set<String> getTypes(String behavior) {
+        Set<String> types = new Set<String>();
+        for (DisclaimerTypeSetting__mdt setting : getTypeSettings()) {
+            Schema.PicklistEntry typeEntry = getTypeEntry(setting);
+            if (setting.SearchBehavior__c == behavior && typeEntry != null) types.add(typeEntry.getValue());
+        }
+        return types;
+    }
+
+    // Narratives of the disclaimer record types, or of the criteria's one (the tab searched).
+    private static String getRecordTypeCondition(DisclaimerCriteria criteria, Map<String, Object> binds) {
         List<String> recordTypes = new List<String>{ FOOTNOTE_RECORD_TYPE, END_DISCLAIMER_RECORD_TYPE };
         if (criteria.recordTypeId != null) recordTypes = new List<String>{ Schema.SObjectType.Narrative__c.getRecordTypeInfosById().get(criteria.recordTypeId).getDeveloperName() };
         binds.put('recordTypes', recordTypes);
-        binds.put('country', criteria.country);
+        return 'RecordType.DeveloperName IN :recordTypes';
+    }
+
+    // Narratives of the step 1 settings: one of the selected countries, the language, one of the selected media (none selected: narratives without media). Shared by the Type sections and the search, so every Sub Type offered finds narratives.
+    private static String getSettingsCondition(DisclaimerCriteria criteria, Map<String, Object> binds) {
+        binds.put('countries', criteria.countries);
         binds.put('language', criteria.language);
         String mediaCondition = ' AND Media__c = null';
         if (!criteria.media.isEmpty()) {
             mediaCondition = ' AND Media__c IN :media';
             binds.put('media', criteria.media);
         }
-        return 'RecordType.DeveloperName IN :recordTypes AND Country__c = :country AND Language__c = :language' + mediaCondition;
+        return 'Country__c IN :countries AND Language__c = :language' + mediaCondition;
+    }
+
+    // Default narratives: one of the selected countries or no country (used by every country), in the selected language, whatever the media, products and Sub Types.
+    private static String getDefaultCondition(DisclaimerCriteria criteria, Set<String> defaultTypes, Map<String, Object> binds) {
+        binds.put('defaultTypes', defaultTypes);
+        binds.put('countries', criteria.countries);
+        binds.put('language', criteria.language);
+        return 'Type__c IN :defaultTypes AND (Country__c IN :countries OR Country__c = null) AND Language__c = :language';
+    }
+
+    // Labels of the selected countries separated by ', ' (the value itself when it is no longer a picklist value).
+    private static String getCountryLabels(List<String> countries) {
+        Map<String, String> labelByValue = new Map<String, String>();
+        for (Schema.PicklistEntry entry : Narrative__c.Country__c.getDescribe().getPicklistValues()) labelByValue.put(entry.getValue(), entry.getLabel());
+        List<String> labels = new List<String>();
+        for (String country : countries) labels.add(labelByValue.get(country) ?? country);
+        return String.join(labels, ', ');
+    }
+
+    // Active entries of a picklist by lower-case value.
+    private static Map<String, Schema.PicklistEntry> getActiveEntryByValue(List<Schema.PicklistEntry> entries) {
+        Map<String, Schema.PicklistEntry> entryByValue = new Map<String, Schema.PicklistEntry>();
+        for (Schema.PicklistEntry entry : entries) {
+            if (entry.isActive()) entryByValue.put(entry.getValue().toLowerCase(), entry);
+        }
+        return entryByValue;
     }
 
     // Active values of a picklist field, in picklist order.
@@ -199,13 +274,14 @@ public with sharing class DisclaimerBuilderController {
         return (digit & (8 >> Math.mod(index, 4))) != 0;
     }
 
-    // One section per active Type used, in picklist order, with its used Sub Types that are active and valid for it, in picklist order. A Type without such Sub Type gets no section.
+    // One section per Selection setting whose Type is used, in setting order, with its used Sub Types that are active and valid for it, in picklist order; label from the setting, otherwise the Type's. A Type without such Sub Type gets no section.
     private static List<TypeSection> buildTypeSections(Map<String, Set<String>> usedSubTypesByType, Map<String, Set<String>> validTypesBySubType) {
         List<TypeSection> sections = new List<TypeSection>();
-        for (Schema.PicklistEntry typeEntry : TYPE_ENTRIES) {
+        for (DisclaimerTypeSetting__mdt setting : getTypeSettings()) {
+            Schema.PicklistEntry typeEntry = getTypeEntry(setting);
+            if (setting.SearchBehavior__c != SELECTION_BEHAVIOR || typeEntry == null || !usedSubTypesByType.containsKey(typeEntry.getValue())) continue;
             Set<String> usedSubTypes = usedSubTypesByType.get(typeEntry.getValue());
-            if (!typeEntry.isActive() || usedSubTypes == null) continue;
-            TypeSection section = new TypeSection(typeEntry.getLabel(), typeEntry.getValue());
+            TypeSection section = new TypeSection(String.isBlank(setting.Label__c) ? typeEntry.getLabel() : setting.Label__c, typeEntry.getValue(), setting.FilterType__c ?? DUAL_COLUMN_FILTER);
             for (Schema.PicklistEntry subType : SUB_TYPE_ENTRIES) {
                 Set<String> validTypes = validTypesBySubType.get(subType.getValue());
                 if (usedSubTypes.contains(subType.getValue()) && validTypes != null && validTypes.contains(typeEntry.getValue())) section.options.add(new Option(subType.getLabel(), subType.getValue()));
@@ -250,11 +326,13 @@ public with sharing class DisclaimerBuilderController {
     public class TypeSection {
         @AuraEnabled public String label { get; set; }
         @AuraEnabled public String typeName { get; set; }
+        @AuraEnabled public String filterType { get; set; }
         @AuraEnabled public List<Option> options { get; set; }
-        public TypeSection(String label, String typeName) {
-            this.label    = label;
-            this.typeName = typeName;
-            this.options  = new List<Option>();
+        public TypeSection(String label, String typeName, String filterType) {
+            this.label      = label;
+            this.typeName   = typeName;
+            this.filterType = filterType;
+            this.options    = new List<Option>();
         }
     }
 
@@ -271,7 +349,7 @@ public with sharing class DisclaimerBuilderController {
         @AuraEnabled public List<String> products { get; set; }
         @AuraEnabled public Map<String, List<String>> subTypesByType { get; set; }
         @AuraEnabled public List<String> media { get; set; }
-        @AuraEnabled public String country { get; set; }
+        @AuraEnabled public List<String> countries { get; set; }
         @AuraEnabled public String language { get; set; }
         @AuraEnabled public Id recordTypeId { get; set; }
     }

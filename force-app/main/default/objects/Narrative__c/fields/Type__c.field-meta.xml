@@ -81,6 +81,11 @@
                 <label>Logical Rule</label>
             </value>
             <value>
+                <fullName>Default</fullName>
+                <default>false</default>
+                <label>Default</label>
+            </value>
+            <value>
                 <fullName>Benchmark</fullName>
                 <default>false</default>
                 <isActive>false</isActive>

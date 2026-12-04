@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Disclaimer Builder: how each Narrative__c Type__c value is searched. Selection: a box in step 2 (Dual-column or Multipicklist) where the user picks Sub Types. Logical Rule: every narrative of the Type found with the General Settings, kept by its DisclaimerLogicalRule__mdt. Default: narratives of the selected countries or without country, in the selected language, whatever the other filters. A Type without an active record is never searched. Read by the DisclaimerBuilderController Apex class.</description>
+    <label>Disclaimer - Type Setting</label>
+    <pluralLabel>Disclaimer - Type Settings</pluralLabel>
+    <visibility>Public</visibility>
+</CustomObject>

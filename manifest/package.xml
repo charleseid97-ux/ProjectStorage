@@ -17,6 +17,7 @@
         <members>ApprovalActionConfig__mdt</members>
         <members>ApprovalStepConfig__mdt</members>
         <members>DisclaimerLogicalRule__mdt</members>
+        <members>DisclaimerTypeSetting__mdt</members>
         <members>Disclaimer__c</members>
         <members>DisclaimerDetail__c</members>
         <name>CustomObject</name>
@@ -38,6 +39,12 @@
         <members>DisclaimerLogicalRule.CMD_isSicav</members>
         <members>DisclaimerLogicalRule.CMD_isTMC</members>
         <members>DisclaimerLogicalRule.CMD_minSubAmt</members>
+        <members>DisclaimerTypeSetting.Audience</members>
+        <members>DisclaimerTypeSetting.Content</members>
+        <members>DisclaimerTypeSetting.Default</members>
+        <members>DisclaimerTypeSetting.LogicalRule</members>
+        <members>DisclaimerTypeSetting.Source</members>
+        <members>DisclaimerTypeSetting.TargetedAudience</members>
         <name>CustomMetadata</name>
     </types>
     <types>
@@ -61,6 +68,7 @@
         <members>DisclaimerDetail__c-Disclaimer Detail Layout</members>
         <members>Disclaimer__c-Disclaimer Layout</members>
         <members>DisclaimerLogicalRule__mdt-Disclaimer - Logical Rule Layout</members>
+        <members>DisclaimerTypeSetting__mdt-Disclaimer - Type Setting Layout</members>
         <name>Layout</name>
     </types>
     <types>

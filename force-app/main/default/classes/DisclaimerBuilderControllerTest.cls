@@ -1,16 +1,18 @@
 /** ──────────────────────────────────────
  * @description Test class for the Disclaimer Builder: builder options (record types, Country / Language / Media from the describe, valid products),
- *              Type sections offered per record type for the step 1 settings (Sub Types used by matching narratives, Logical Rule left out, language and no media filters),
- *              narrative search (one branch per Type with selected Sub Types,
- *              Logical Rule narratives found with the same filters then kept by their rule for 0, 1 and several products, Footnote / End Disclaimer bucketing,
- *              invalid rule error), Logical Rules on in-memory narratives and DisclaimerLogicalRule__mdt (number of products, products, narrative product,
+ *              Type sections offered per record type for the step 1 settings (in-memory DisclaimerTypeSetting__mdt: Selection Types only, in setting order, label override, filter type,
+ *              Sub Types used by matching narratives, language and no media filters, Type without setting left out),
+ *              narrative search (one branch per Selection Type with selected Sub Types, several countries,
+ *              Logical Rule narratives found with the same filters then kept by their rule for 0, 1 and several products, Default narratives of the selected countries or without country
+ *              in the selected language whatever the media, End Disclaimer record type only, Footnote / End Disclaimer bucketing, no searchable Type, invalid rule error),
+ *              Logical Rules on in-memory narratives and DisclaimerLogicalRule__mdt (number of products, products, narrative product,
  *              Condition Scopes: narrative, at least one / all products, at least one / all valid share classes, parents through lookups, unknown rule,
- *              queries made, invalid conditions and scope), and the Disclaimer__c + DisclaimerDetail__c creation.
+ *              queries made, invalid conditions and scope), and the Disclaimer__c + DisclaimerDetail__c creation (country labels).
  *              Runs with the DisclaimerBuilderPermissions permission set: the narrative search is in user mode.
  * @author Charles EID
- * @covers DisclaimerBuilderController   100%   [26-11-26]
- * @covers DisclaimerLogicalRules   100%   [26-11-26]
- * @lastModifiedBy Charles EID   [26-11-26]
+ * @covers DisclaimerBuilderController   100%   [04-12-26]
+ * @covers DisclaimerLogicalRules   100%   [04-12-26]
+ * @lastModifiedBy Charles EID   [04-12-26]
  ────────────────────────────────────── */
 @IsTest
 private with sharing class DisclaimerBuilderControllerTest {
@@ -20,11 +22,17 @@ private with sharing class DisclaimerBuilderControllerTest {
     private static final String FCP_PRODUCT = 'TSTFCP';
     private static final String INVALID_PRODUCT = 'TSTINVALID';
     private static final String COUNTRY = 'BE';
+    private static final String OTHER_COUNTRY = 'AT';
     private static final String LANGUAGE = 'French';
     private static final String OTHER_LANGUAGE = 'English';
     private static final String MEDIA = 'Website';
     private static final String CONTENT_TYPE = 'Content';
     private static final String SOURCE_TYPE = 'Source';
+    private static final String LOGICAL_RULE_TYPE = 'Logical Rule';
+    private static final String DEFAULT_TYPE = 'Default';
+    private static final String SOURCE_LABEL = 'Sources';
+    private static final String MULTIPICKLIST_FILTER = 'Multipicklist';
+    private static final Set<String> RULE_TYPES = new Set<String>{ LOGICAL_RULE_TYPE };
     // Logical Rule Sub Types = DeveloperNames of the rules: active values of the restricted picklist (CMD_* first), so the test runs in every org
     private static final List<String> RULE_SUB_TYPES = getRuleSubTypes();
     private static final String SICAV_RULE = RULE_SUB_TYPES[0];
@@ -62,20 +70,29 @@ private with sharing class DisclaimerBuilderControllerTest {
 
         String footnote = DisclaimerBuilderController.FOOTNOTE_RECORD_TYPE;
         String endDisclaimer = DisclaimerBuilderController.END_DISCLAIMER_RECORD_TYPE;
-        String logicalRule = DisclaimerBuilderController.LOGICAL_RULE_TYPE;
-        Narrative__c fcpNarrative = narrative('Footnote FCP parent rule', footnote, logicalRule, PARENT_RULE, LANGUAGE);
+        Narrative__c fcpNarrative = narrative('Footnote FCP parent rule', footnote, LOGICAL_RULE_TYPE, PARENT_RULE, LANGUAGE);
         fcpNarrative.Product__c = fcp.Id;
+        // Default narratives in English, without media: one for every country, one for Austria
+        Narrative__c anyCountryDefault = narrative('End Default A any country', endDisclaimer, DEFAULT_TYPE, null, OTHER_LANGUAGE);
+        anyCountryDefault.Country__c = null;
+        anyCountryDefault.Media__c = null;
+        Narrative__c austriaDefault = narrative('End Default B Austria', endDisclaimer, DEFAULT_TYPE, null, OTHER_LANGUAGE);
+        austriaDefault.Country__c = OTHER_COUNTRY;
+        austriaDefault.Media__c = null;
         insert new List<Narrative__c>{
             narrative('Footnote Performance', footnote, CONTENT_TYPE, 'Performance', LANGUAGE),
             narrative('Footnote Risk Scale', footnote, CONTENT_TYPE, 'Risk Scale', LANGUAGE),
             narrative('Footnote Performance English', footnote, CONTENT_TYPE, 'Performance', OTHER_LANGUAGE),
+            narrative('Footnote MSCI', footnote, SOURCE_TYPE, 'MSCI', LANGUAGE),
             narrative('End MSCI', endDisclaimer, SOURCE_TYPE, 'MSCI', LANGUAGE),
-            narrative('Footnote SICAV rule', footnote, logicalRule, SICAV_RULE, LANGUAGE),
-            narrative('Footnote SICAV rule English', footnote, logicalRule, SICAV_RULE, OTHER_LANGUAGE),
-            narrative('Footnote multiple rule', footnote, logicalRule, MULTIPLE_RULE, LANGUAGE),
-            narrative('Footnote no product rule', footnote, logicalRule, NO_PRODUCT_RULE, LANGUAGE),
-            narrative('Footnote unknown rule', footnote, logicalRule, UNKNOWN_RULE, LANGUAGE),
-            fcpNarrative
+            narrative('Footnote SICAV rule', footnote, LOGICAL_RULE_TYPE, SICAV_RULE, LANGUAGE),
+            narrative('Footnote SICAV rule English', footnote, LOGICAL_RULE_TYPE, SICAV_RULE, OTHER_LANGUAGE),
+            narrative('Footnote multiple rule', footnote, LOGICAL_RULE_TYPE, MULTIPLE_RULE, LANGUAGE),
+            narrative('Footnote no product rule', footnote, LOGICAL_RULE_TYPE, NO_PRODUCT_RULE, LANGUAGE),
+            narrative('Footnote unknown rule', footnote, LOGICAL_RULE_TYPE, UNKNOWN_RULE, LANGUAGE),
+            fcpNarrative,
+            anyCountryDefault,
+            austriaDefault
         };
     }
 
@@ -105,22 +122,42 @@ private with sharing class DisclaimerBuilderControllerTest {
             rule(NO_PRODUCT_RULE, DisclaimerLogicalRules.NO_PRODUCT, null, NARRATIVE_CONDITION, DisclaimerLogicalRules.NARRATIVE_SCOPE),
             rule(PARENT_RULE, null, null, SHARE_CLASS_A_OF_SICAV_CHILD_CONDITION, DisclaimerLogicalRules.AT_LEAST_ONE_SHARE_CLASS)
         };
+        // Source before Content (the picklist order is the other way round), Source relabelled
+        List<DisclaimerTypeSetting__mdt> settings = new List<DisclaimerTypeSetting__mdt>{
+            setting(SOURCE_TYPE, DisclaimerBuilderController.SELECTION_BEHAVIOR, null, SOURCE_LABEL),
+            setting(CONTENT_TYPE, DisclaimerBuilderController.SELECTION_BEHAVIOR, MULTIPICKLIST_FILTER, null),
+            setting(LOGICAL_RULE_TYPE, DisclaimerBuilderController.LOGICAL_RULE_BEHAVIOR, null, null),
+            setting(DEFAULT_TYPE, DisclaimerBuilderController.DEFAULT_BEHAVIOR, null, null)
+        };
+        DisclaimerBuilderController.typeSettings = settings;
         Map<String, List<String>> subTypesByType = new Map<String, List<String>>{
             CONTENT_TYPE => new List<String>{ 'Performance' },
             SOURCE_TYPE => new List<String>{ 'MSCI' },
-            DisclaimerBuilderController.LOGICAL_RULE_TYPE => new List<String>{ MULTIPLE_RULE }
+            LOGICAL_RULE_TYPE => new List<String>{ MULTIPLE_RULE }
         };
         Map<String, List<String>> noType = new Map<String, List<String>>();
         DisclaimerBuilderController.DisclaimerCriteria otherLanguage = criteria(new List<String>(), noType);
         otherLanguage.language = OTHER_LANGUAGE;
         DisclaimerBuilderController.DisclaimerCriteria noMedia = criteria(new List<String>(), noType);
         noMedia.media = new List<String>();
+        DisclaimerBuilderController.DisclaimerCriteria severalCountries = criteria(new List<String>(), noType);
+        severalCountries.countries = new List<String>{ COUNTRY, OTHER_COUNTRY };
+        severalCountries.language = OTHER_LANGUAGE;
+        DisclaimerBuilderController.DisclaimerCriteria footnoteTab = criteria(new List<String>(), noType);
+        footnoteTab.countries = severalCountries.countries;
+        footnoteTab.language = OTHER_LANGUAGE;
+        footnoteTab.recordTypeId = Schema.SObjectType.Narrative__c.getRecordTypeInfosByDeveloperName().get(DisclaimerBuilderController.FOOTNOTE_RECORD_TYPE).getRecordTypeId();
         DisclaimerBuilderController.ContentOptions contentOptions;
         DisclaimerBuilderController.ContentOptions otherLanguageOptions;
         DisclaimerBuilderController.ContentOptions noMediaOptions;
+        DisclaimerBuilderController.ContentOptions contentOnlyOptions;
         DisclaimerBuilderController.NarrativeSearchResult oneProduct;
         DisclaimerBuilderController.NarrativeSearchResult noProduct;
         DisclaimerBuilderController.NarrativeSearchResult twoProducts;
+        DisclaimerBuilderController.NarrativeSearchResult englishBelgium;
+        DisclaimerBuilderController.NarrativeSearchResult englishSeveralCountries;
+        DisclaimerBuilderController.NarrativeSearchResult englishFootnoteTab;
+        DisclaimerBuilderController.NarrativeSearchResult noSearchableType;
         String error;
 
         Test.startTest();
@@ -132,6 +169,14 @@ private with sharing class DisclaimerBuilderControllerTest {
             oneProduct = DisclaimerBuilderController.searchNarratives(JSON.serialize(criteria(new List<String>{ SICAV_PRODUCT }, subTypesByType)));
             noProduct = DisclaimerBuilderController.searchNarratives(JSON.serialize(criteria(new List<String>(), noType)));
             twoProducts = DisclaimerBuilderController.searchNarratives(JSON.serialize(criteria(new List<String>{ SICAV_PRODUCT, FCP_PRODUCT }, noType)));
+            englishBelgium = DisclaimerBuilderController.searchNarratives(JSON.serialize(otherLanguage));
+            englishSeveralCountries = DisclaimerBuilderController.searchNarratives(JSON.serialize(severalCountries));
+            englishFootnoteTab = DisclaimerBuilderController.searchNarratives(JSON.serialize(footnoteTab));
+            DisclaimerBuilderController.typeSettings = new List<DisclaimerTypeSetting__mdt>{ settings[1] };
+            contentOnlyOptions = DisclaimerBuilderController.getContentOptions(JSON.serialize(criteria(new List<String>(), noType)));
+            DisclaimerBuilderController.typeSettings = new List<DisclaimerTypeSetting__mdt>();
+            noSearchableType = DisclaimerBuilderController.searchNarratives(JSON.serialize(criteria(new List<String>{ SICAV_PRODUCT }, subTypesByType)));
+            DisclaimerBuilderController.typeSettings = settings;
             DisclaimerLogicalRules.rules.add(rule(UNKNOWN_RULE, null, null, 'ISPICKVAL(LegalForm__c', null));
             try {
                 DisclaimerBuilderController.searchNarratives(JSON.serialize(criteria(new List<String>{ SICAV_PRODUCT }, noType)));
@@ -143,14 +188,24 @@ private with sharing class DisclaimerBuilderControllerTest {
 
         Test.stopTest();
 
-        Assert.areEqual(new Map<String, Set<String>>{ CONTENT_TYPE => new Set<String>{ 'Performance', 'Risk Scale' } }, subTypesByTypeName(contentOptions.footnote),
+        Assert.areEqual(new List<String>{ SOURCE_LABEL + ':' + SOURCE_TYPE + ':' + DisclaimerBuilderController.DUAL_COLUMN_FILTER, CONTENT_TYPE + ':' + CONTENT_TYPE + ':' + MULTIPICKLIST_FILTER }, sectionKeys(contentOptions.footnote),
+            'Sections in setting order, with the setting label (else the Type label) and filter type (empty = Dual-column)');
+        Assert.areEqual(new Map<String, Set<String>>{ CONTENT_TYPE => new Set<String>{ 'Performance', 'Risk Scale' }, SOURCE_TYPE => new Set<String>{ 'MSCI' } }, subTypesByTypeName(contentOptions.footnote),
             'Footnote: the Sub Types used by its French narratives, the Logical Rule ones left out');
         Assert.areEqual(new Map<String, Set<String>>{ SOURCE_TYPE => new Set<String>{ 'MSCI' } }, subTypesByTypeName(contentOptions.endDisclaimer), 'End Disclaimer: its own record type only');
         Assert.areEqual(new Map<String, Set<String>>{ CONTENT_TYPE => new Set<String>{ 'Performance' } }, subTypesByTypeName(otherLanguageOptions.footnote), 'English: only the Sub Types of the English narratives');
-        Assert.isTrue(otherLanguageOptions.endDisclaimer.isEmpty() && noMediaOptions.footnote.isEmpty() && noMediaOptions.endDisclaimer.isEmpty(), 'No section without matching narrative (no media selected: narratives without media only)');
-        Assert.areEqual('Footnote Performance\n\nFootnote SICAV rule', oneProduct.footnote.content,
-            'Selected Sub Type + SICAV rule; the multiple rule (1 product), the FCP narrative (FCP not selected), the unknown rule and the Logical Rule key sent by the client are left out');
-        Assert.areEqual('End MSCI', oneProduct.endDisclaimer.content, 'The no product rule fails with 1 product');
+        Assert.isTrue(otherLanguageOptions.endDisclaimer.isEmpty() && noMediaOptions.footnote.isEmpty() && noMediaOptions.endDisclaimer.isEmpty(),
+            'No section without matching narrative (no media selected: narratives without media only), and none for the Default Type');
+        Assert.areEqual(new Map<String, Set<String>>{ CONTENT_TYPE => new Set<String>{ 'Performance', 'Risk Scale' } }, subTypesByTypeName(contentOnlyOptions.footnote), 'A Type without setting gets no section');
+        Assert.isTrue(contentOnlyOptions.endDisclaimer.isEmpty());
+        Assert.areEqual('Footnote MSCI\n\nFootnote Performance\n\nFootnote SICAV rule', oneProduct.footnote.content,
+            'Selected Sub Types + SICAV rule; the multiple rule (1 product), the FCP narrative (FCP not selected), the unknown rule and the Logical Rule key sent by the client are left out');
+        Assert.areEqual('End MSCI', oneProduct.endDisclaimer.content, 'The no product rule fails with 1 product; the English Default narratives are left out in French');
+        Assert.areEqual('End Default A any country', englishBelgium.endDisclaimer.content, 'Default: the narrative without country, not the Austrian one, whatever the media');
+        Assert.areEqual(0, englishBelgium.footnote.matchCount, 'The English SICAV rule fails without product');
+        Assert.areEqual('End Default A any country\n\nEnd Default B Austria', englishSeveralCountries.endDisclaimer.content, 'Default: the narrative without country and the one of a selected country');
+        Assert.areEqual(0, englishFootnoteTab.footnote.matchCount + englishFootnoteTab.endDisclaimer.matchCount, 'The Default narratives are End Disclaimer ones: the Footnote tab never gets them');
+        Assert.areEqual(0, noSearchableType.footnote.matchCount + noSearchableType.endDisclaimer.matchCount, 'No Type setting: nothing is searched');
         Assert.areEqual('Footnote no product rule', noProduct.footnote.content,
             'No product: the 0 rule passes, its condition read on the narrative; product and share class conditions never pass, the FCP narrative needs its product');
         Assert.areEqual(0, noProduct.endDisclaimer.matchCount);
@@ -177,23 +232,23 @@ private with sharing class DisclaimerBuilderControllerTest {
         Id fcpId = [SELECT Id FROM Product__c WHERE InternalShortName__c = :FCP_PRODUCT].Id;
         List<Narrative__c> narratives = new List<Narrative__c>{ new Narrative__c(Name = 'Not a rule', Type__c = CONTENT_TYPE, SubType__c = 'Performance') };
         for (DisclaimerLogicalRule__mdt rule : DisclaimerLogicalRules.rules) {
-            narratives.add(new Narrative__c(Name = rule.DeveloperName, Type__c = DisclaimerLogicalRules.LOGICAL_RULE_TYPE, SubType__c = rule.DeveloperName, Country__c = COUNTRY));
+            narratives.add(new Narrative__c(Name = rule.DeveloperName, Type__c = LOGICAL_RULE_TYPE, SubType__c = rule.DeveloperName, Country__c = COUNTRY));
         }
-        narratives.add(new Narrative__c(Name = 'FcpNarrative', Type__c = DisclaimerLogicalRules.LOGICAL_RULE_TYPE, SubType__c = 'belgiannarrative', Country__c = COUNTRY, Product__c = fcpId));
-        narratives.add(new Narrative__c(Name = 'Unknown', Type__c = DisclaimerLogicalRules.LOGICAL_RULE_TYPE, SubType__c = 'Unknown'));
-        narratives.add(new Narrative__c(Name = 'Blank', Type__c = DisclaimerLogicalRules.LOGICAL_RULE_TYPE));
+        narratives.add(new Narrative__c(Name = 'FcpNarrative', Type__c = LOGICAL_RULE_TYPE, SubType__c = 'belgiannarrative', Country__c = COUNTRY, Product__c = fcpId));
+        narratives.add(new Narrative__c(Name = 'Unknown', Type__c = LOGICAL_RULE_TYPE, SubType__c = 'Unknown'));
+        narratives.add(new Narrative__c(Name = 'Blank', Type__c = LOGICAL_RULE_TYPE));
         List<Narrative__c> withoutRules = new List<Narrative__c>{ narratives[0] };
 
         Test.startTest();
 
         Integer queries = Limits.getQueries();
-        List<String> noProduct = names(DisclaimerLogicalRules.filter(narratives, null));
+        List<String> noProduct = names(DisclaimerLogicalRules.filter(narratives, null, RULE_TYPES));
         Integer noProductQueries = Limits.getQueries() - queries;
-        List<String> sicav = names(DisclaimerLogicalRules.filter(narratives, new List<String>{ SICAV_PRODUCT }));
+        List<String> sicav = names(DisclaimerLogicalRules.filter(narratives, new List<String>{ SICAV_PRODUCT }, RULE_TYPES));
         queries = Limits.getQueries();
-        List<String> sicavAndFcp = names(DisclaimerLogicalRules.filter(narratives, new List<String>{ SICAV_PRODUCT, FCP_PRODUCT }));
+        List<String> sicavAndFcp = names(DisclaimerLogicalRules.filter(narratives, new List<String>{ SICAV_PRODUCT, FCP_PRODUCT }, RULE_TYPES));
         Integer sicavAndFcpQueries = Limits.getQueries() - queries;
-        List<Narrative__c> unchanged = DisclaimerLogicalRules.filter(withoutRules, new List<String>{ SICAV_PRODUCT });
+        List<Narrative__c> unchanged = DisclaimerLogicalRules.filter(withoutRules, new List<String>{ SICAV_PRODUCT }, RULE_TYPES);
         String syntaxError = getRuleError('ISPICKVAL(LegalForm__c', null);
         String hopsError = getRuleError('ParentProduct__r.ParentProduct__r.ParentProduct__r.ParentProduct__r.ParentProduct__r.Name = "x"', DisclaimerLogicalRules.ALL_PRODUCTS);
         String narrativeFieldError = getRuleError('ISPICKVAL(LegalForm__c, "SICAV")', DisclaimerLogicalRules.NARRATIVE_SCOPE);
@@ -218,10 +273,15 @@ private with sharing class DisclaimerBuilderControllerTest {
 
     @IsTest
     static void testBuildDisclaimer() {
-        // Rules queried from the custom metadata (none expected for the test Sub Types outside tests)
+        // Rules and Type settings queried from the custom metadata (none expected for the test Sub Types outside tests; nothing asserted on the search result)
         DisclaimerLogicalRules.rules = null;
+        DisclaimerBuilderController.typeSettings = null;
         Map<String, List<String>> subTypesByType = new Map<String, List<String>>{ CONTENT_TYPE => new List<String>{ 'Performance' } };
-        String criteriaJson = JSON.serialize(criteria(new List<String>{ SICAV_PRODUCT }, subTypesByType));
+        DisclaimerBuilderController.DisclaimerCriteria criteria = criteria(new List<String>{ SICAV_PRODUCT }, subTypesByType);
+        criteria.countries = new List<String>{ COUNTRY, OTHER_COUNTRY };
+        String criteriaJson = JSON.serialize(criteria);
+        Map<String, String> countryLabelByValue = new Map<String, String>();
+        for (Schema.PicklistEntry entry : Narrative__c.Country__c.getDescribe().getPicklistValues()) countryLabelByValue.put(entry.getValue(), entry.getLabel());
         Id disclaimerId;
 
         Test.startTest();
@@ -235,7 +295,7 @@ private with sharing class DisclaimerBuilderControllerTest {
 
         Disclaimer__c disclaimer = [SELECT SelectedProducts__c, SelectedTypesAndSubtypes__c, SelectedCountry__c, (SELECT Type__c, Content__c FROM DisclaimerDetails__r) FROM Disclaimer__c WHERE Id = :disclaimerId];
         Assert.areEqual(SICAV_PRODUCT, disclaimer.SelectedProducts__c);
-        Assert.areEqual(COUNTRY, disclaimer.SelectedCountry__c);
+        Assert.areEqual(countryLabelByValue.get(COUNTRY) + ', ' + countryLabelByValue.get(OTHER_COUNTRY), disclaimer.SelectedCountry__c, 'Selected countries stored by label');
         Assert.areEqual(JSON.serialize(subTypesByType), JSON.serialize(JSON.deserialize(disclaimer.SelectedTypesAndSubtypes__c, Map<String, List<String>>.class)), 'Types and Sub Types stored as JSON');
         Assert.areEqual(2, disclaimer.DisclaimerDetails__r.size(), 'One Footnote and one End Disclaimer detail');
     }
@@ -249,7 +309,7 @@ private with sharing class DisclaimerBuilderControllerTest {
     private static String getRuleError(String condition, String scope) {
         DisclaimerLogicalRules.rules = new List<DisclaimerLogicalRule__mdt>{ rule('TestErrorRule', null, null, condition, scope) };
         try {
-            DisclaimerLogicalRules.filter(new List<Narrative__c>{ new Narrative__c(Type__c = DisclaimerLogicalRules.LOGICAL_RULE_TYPE, SubType__c = 'TestErrorRule') }, new List<String>{ SICAV_PRODUCT });
+            DisclaimerLogicalRules.filter(new List<Narrative__c>{ new Narrative__c(Type__c = LOGICAL_RULE_TYPE, SubType__c = 'TestErrorRule') }, new List<String>{ SICAV_PRODUCT }, RULE_TYPES);
         }
         catch (DisclaimerLogicalRules.LogicalRuleException e) {
             return e.getMessage();
@@ -285,6 +345,13 @@ private with sharing class DisclaimerBuilderControllerTest {
         return subTypesByTypeName;
     }
 
+    // "Label:Type:Filter Type" of each section offered to a tab, in their order
+    private static List<String> sectionKeys(List<DisclaimerBuilderController.TypeSection> sections) {
+        List<String> keys = new List<String>();
+        for (DisclaimerBuilderController.TypeSection section : sections) keys.add(section.label + ':' + section.typeName + ':' + section.filterType);
+        return keys;
+    }
+
     private static List<String> names(List<Narrative__c> narratives) {
         List<String> result = new List<String>();
         for (Narrative__c narrative : narratives) result.add(narrative.Name);
@@ -296,9 +363,14 @@ private with sharing class DisclaimerBuilderControllerTest {
         criteria.products = products;
         criteria.subTypesByType = subTypesByType;
         criteria.media = new List<String>{ MEDIA };
-        criteria.country = COUNTRY;
+        criteria.countries = new List<String>{ COUNTRY };
         criteria.language = LANGUAGE;
         return criteria;
+    }
+
+    // In-memory Type setting (active, the query filters on IsActive__c)
+    private static DisclaimerTypeSetting__mdt setting(String typeName, String behavior, String filterType, String label) {
+        return new DisclaimerTypeSetting__mdt(Type__c = typeName, SearchBehavior__c = behavior, FilterType__c = filterType, Label__c = label, IsActive__c = true);
     }
 
     private static DisclaimerLogicalRule__mdt rule(String developerName, String numberOfProducts, String products, String condition, String scope) {

@@ -1,13 +1,13 @@
 /**
  * @description	: Disclaimer Builder screen, a 2-step path:
- *                    1. General Settings: Country, Language, Media and whether products are chosen, shared by every tab of step 2.
+ *                    1. General Settings: Countries, Language, Media and whether products are chosen, shared by every tab of step 2.
  *                    2. Disclaimer Content: Footnote / End Disclaimer tabs, each picking per Narrative Type its Sub Types (and the shared Products when chosen in step 1),
  *                       searching the matching Narrative__c records of its record type and previewing the concatenated content, then building the Disclaimer__c + DisclaimerDetail__c records.
  *                    Every option comes from Apex: Country / Language / Media from the field describe, valid products, and on the way to step 2 the Type => Sub Types sections of each record type,
  *                    built from the narratives matching the step 1 settings (only Sub Types that find narratives, picklist dependency respected).
- *                    A new Type with its Sub Types shows up as a new box without code change.
+ *                    Which Types get a box, their order, label and filter type (Dual-column / Multipicklist) come from DisclaimerTypeSetting__mdt, without code change.
  * @author		    : Charles EID
- * @lastModifiedBy  : Charles EID   [26-11-26]
+ * @lastModifiedBy  : Charles EID   [04-12-26]
 **/
 import { LightningElement, wire } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
@@ -20,6 +20,7 @@ import buildDisclaimer from '@salesforce/apex/DisclaimerBuilderController.buildD
 const SHOWN_VALUES_IN_SUMMARY = 2;
 const GENERAL_STEP = '1';
 const CONTENT_STEP = '2';
+const MULTIPICKLIST_FILTER = 'Multipicklist';
 
 // One bucket from several (footnote tabs merged into the single Footnote detail).
 function mergeBuckets(buckets) {
@@ -47,7 +48,7 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
 
     selectedProducts = [];
     selectedMedia = [];
-    selectedCountry = '';
+    selectedCountries = [];
     selectedLanguage = '';
     includeProducts = false;
 
@@ -57,6 +58,8 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
     // Type sections offered per record type for the step 1 settings, reloaded on the way to step 2 once a setting changed.
     contentOptions;
     isContentOptionsStale = true;
+    // Bumped on each load, part of each box's key.
+    contentOptionsVersion = 0;
 
     // One tab per footnote, then the End Disclaimer: each holds its record type, Type sections and preview.
     tabs = [];
@@ -88,9 +91,9 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
         return this.currentStep === CONTENT_STEP;
     }
 
-    // Country and Language are required to leave step 1.
+    // At least one country and the language are required to leave step 1.
     get isGeneralStepValid() {
-        return Boolean(this.selectedCountry && this.selectedLanguage);
+        return Boolean(this.selectedCountries.length && this.selectedLanguage);
     }
 
     get isBackDisabled() {
@@ -132,18 +135,18 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
         return this.toTabItems(this.tabs.filter(tab => !tab.isFootnote));
     }
 
+    // Each box keyed by tab, Type and load: another tab or a reload recreates it (c-multi-select-search-list keeps the options of its first render).
     get typeSections() {
-        return this.activeTab?.typeSections || [];
+        return (this.activeTab?.typeSections || []).map(section => ({ ...section, key: `${this.activeTabId}-${section.typeName}-${this.contentOptionsVersion}` }));
     }
 
     get hasNoTypeSection() {
         return !this.typeSections.length;
     }
 
-    // A footnote tab still searches the Logical Rule narratives, which have no Type box.
+    // The Types searched by rule or by default have no box: Search still finds their narratives.
     get noTypeSectionMessage() {
-        const message = 'No narrative of this tab matches the General Settings with a Type and Sub Type.';
-        return this.activeTab?.isFootnote ? `${message} Search still finds the Logical Rule narratives.` : message;
+        return 'No narrative of this tab matches the General Settings with a Type and Sub Type to choose. Search still finds the narratives added by rule or by default.';
     }
 
     get hasSearched() {
@@ -159,8 +162,9 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
     }
 
     get filterSummary() {
+        const countryLabels = this.countryOptions.filter(option => this.selectedCountries.includes(option.value)).map(option => option.label);
         return [
-            this.countryOptions.find(option => option.value === this.selectedCountry)?.label,
+            summarize('Countries', countryLabels, SHOWN_VALUES_IN_SUMMARY),
             this.languageOptions.find(option => option.value === this.selectedLanguage)?.label,
             summarize('Media', this.selectedMedia, SHOWN_VALUES_IN_SUMMARY),
             summarize('Products', this.selectedProducts, SHOWN_VALUES_IN_SUMMARY),
@@ -189,6 +193,7 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
         try {
             this.isLoading = true;
             this.contentOptions = await getContentOptions({ criteriaJson: JSON.stringify(this.buildCriteria([])) });
+            this.contentOptionsVersion += 1;
             if (this.tabs.length) {
                 this.tabs = this.tabs.map(tab => ({ ...tab, typeSections: this.buildTypeSections(tab.isFootnote, tab.typeSections) }));
             }
@@ -208,13 +213,13 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
         }
     }
 
-    // A tab's Type sections for the loaded settings, keeping the selected Sub Types still offered.
+    // A tab's Type sections for the loaded settings, keeping the selected Sub Types still offered; each box is a dual listbox or a multipicklist, as its Type setting says.
     buildTypeSections(isFootnote, previousSections = []) {
         const sections = isFootnote ? this.contentOptions.footnote : this.contentOptions.endDisclaimer;
         return sections.map(section => {
             const offered = new Set(section.options.map(option => option.value));
             const selected = previousSections.find(previous => previous.typeName === section.typeName)?.selected || [];
-            return { ...section, selected: selected.filter(value => offered.has(value)) };
+            return { ...section, isMultipicklist: section.filterType === MULTIPICKLIST_FILTER, selected: selected.filter(value => offered.has(value)) };
         });
     }
 
@@ -296,7 +301,7 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
         this.resetSearches();
     }
 
-    // Country, Language (mono-select) and Media: the property to set is the list's data-field; the Type sections are reloaded on the way to step 2.
+    // Countries, Language (mono-select) and Media: the property to set is the list's data-field; the Type sections are reloaded on the way to step 2.
     handleSettingChange(event) {
         if (event.detail.isSearchChange) return;
         this[event.target.dataset.field] = event.detail.selectedValues;
@@ -304,9 +309,12 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
         this.resetSearches();
     }
 
+    // Dual listbox (detail.value) or multipicklist (detail.selectedValues, its search typing ignored).
     handleTypeChange(event) {
+        if (event.detail.isSearchChange) return;
         const typeName = event.target.dataset.type;
-        const typeSections = this.typeSections.map(section => (section.typeName === typeName ? { ...section, selected: event.detail.value } : section));
+        const selected = event.detail.selectedValues ?? event.detail.value;
+        const typeSections = this.activeTab.typeSections.map(section => (section.typeName === typeName ? { ...section, selected } : section));
         this.updateTab(this.activeTabId, { typeSections, hasSearched: false });
     }
 
@@ -378,7 +386,7 @@ export default class BuildDisclaimer extends NavigationMixin(LightningElement) {
             products: this.selectedProducts,
             subTypesByType,
             media: this.selectedMedia,
-            country: this.selectedCountry,
+            countries: this.selectedCountries,
             language: this.selectedLanguage
         };
     }

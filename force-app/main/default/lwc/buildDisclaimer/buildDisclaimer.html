@@ -24,13 +24,13 @@
                 <div class="general-settings">
                     <div class="filter-box">
                         <c-multi-select-search-list
-                            label="Country"
+                            label="Countries"
                             options={countryOptions}
-                            value={selectedCountry}
-                            mono-select="true"
+                            value={selectedCountries}
                             required-label="true"
+                            enable-select-all="true"
                             show-values-when-not-selecting="true"
-                            data-field="selectedCountry"
+                            data-field="selectedCountries"
                             onchange={handleSettingChange}>
                         </c-multi-select-search-list>
                     </div>
@@ -126,17 +126,30 @@
                             </template>
 
                             <template for:each={typeSections} for:item="section">
-                                <div key={section.typeName} class="filter-box">
-                                    <lightning-dual-listbox
-                                        label={section.label}
-                                        source-label="Available"
-                                        selected-label="Selected"
-                                        options={section.options}
-                                        value={section.selected}
-                                        size="4"
-                                        data-type={section.typeName}
-                                        onchange={handleTypeChange}>
-                                    </lightning-dual-listbox>
+                                <div key={section.key} class="filter-box">
+                                    <template if:true={section.isMultipicklist}>
+                                        <c-multi-select-search-list
+                                            label={section.label}
+                                            options={section.options}
+                                            value={section.selected}
+                                            enable-select-all="true"
+                                            show-values-when-not-selecting="true"
+                                            data-type={section.typeName}
+                                            onchange={handleTypeChange}>
+                                        </c-multi-select-search-list>
+                                    </template>
+                                    <template if:false={section.isMultipicklist}>
+                                        <lightning-dual-listbox
+                                            label={section.label}
+                                            source-label="Available"
+                                            selected-label="Selected"
+                                            options={section.options}
+                                            value={section.selected}
+                                            size="4"
+                                            data-type={section.typeName}
+                                            onchange={handleTypeChange}>
+                                        </lightning-dual-listbox>
+                                    </template>
                                 </div>
                             </template>
                         </div>

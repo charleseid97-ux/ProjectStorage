@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>SearchBehavior__c</fullName>
+    <description>How the narratives of the Type are searched. Selection: a box in step 2, the user picks the Sub Types. Logical Rule: every narrative of the Type matching the General Settings, kept when its rule (DisclaimerLogicalRule__mdt named by its Sub Type) passes. Default: no box, the narratives of the selected countries or without country, in the selected language, whatever the media, products and Sub Types.</description>
+    <fieldManageability>DeveloperControlled</fieldManageability>
+    <inlineHelpText>Selection: a box in step 2 to pick Sub Types. Logical Rule: kept by its rule. Default: always added for the selected countries (or no country) and language.</inlineHelpText>
+    <label>Search Behavior</label>
+    <required>true</required>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Selection</fullName>
+                <default>true</default>
+                <label>Selection</label>
+            </value>
+            <value>
+                <fullName>Logical Rule</fullName>
+                <default>false</default>
+                <label>Logical Rule</label>
+            </value>
+            <value>
+                <fullName>Default</fullName>
+                <default>false</default>
+                <label>Default</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

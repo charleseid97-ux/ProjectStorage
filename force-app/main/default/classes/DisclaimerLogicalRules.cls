@@ -1,6 +1,6 @@
 /** ──────────────────────────────────────
- * @description Logical Rules of the Disclaimer Builder: decides which "Logical Rule" narratives (Narrative__c.Type__c = Logical Rule, SubType__c = DeveloperName of a
- *                  DisclaimerLogicalRule__mdt) join a disclaimer, once the builder found them with the user's filters (record type, country, language, media).
+ * @description Logical Rules of the Disclaimer Builder: decides which "Logical Rule" narratives (Narrative__c.Type__c = a Type whose DisclaimerTypeSetting__mdt has the Logical Rule search behavior,
+ *                  SubType__c = DeveloperName of a DisclaimerLogicalRule__mdt) join a disclaimer, once the builder found them with the user's filters (record type, countries, language, media).
  *              Only works when the search found Logical Rule narratives: no query otherwise. A Logical Rule narrative is kept when:
  *                  its SubType__c names an existing rule;
  *                  its Product__c, when filled, is one of the selected products;
@@ -19,12 +19,11 @@
  *              An invalid condition throws a LogicalRuleException naming the rule: a disclaimer must never silently miss a narrative.
  * @author Charles EID
  * @testClass DisclaimerBuilderControllerTest
- * @coverage 100%   [26-11-26]
- * @lastModifiedBy Charles EID   [26-11-26]
+ * @coverage 100%   [04-12-26]
+ * @lastModifiedBy Charles EID   [04-12-26]
  ────────────────────────────────────── */
 public with sharing class DisclaimerLogicalRules {
 
-    public static final String LOGICAL_RULE_TYPE = 'Logical Rule';
     @TestVisible
     private static final String NO_PRODUCT = '0';
     @TestVisible
@@ -59,11 +58,11 @@ public with sharing class DisclaimerLogicalRules {
 
     public class LogicalRuleException extends Exception {}
 
-    // Narratives found by the builder, in their order, without the Logical Rule narratives whose rule does not pass for the selected products (InternalShortName__c values); the narratives must carry Type__c, SubType__c and Product__c
-    public static List<Narrative__c> filter(List<Narrative__c> narratives, List<String> productNames) {
+    // Narratives found by the builder, in their order, without the Logical Rule narratives (Type__c in ruleTypes, the picklist values) whose rule does not pass for the selected products (InternalShortName__c values); the narratives must carry Type__c, SubType__c and Product__c
+    public static List<Narrative__c> filter(List<Narrative__c> narratives, List<String> productNames, Set<String> ruleTypes) {
         List<Narrative__c> ruleNarratives = new List<Narrative__c>();
         for (Narrative__c narrative : narratives) {
-            if (narrative.Type__c == LOGICAL_RULE_TYPE) ruleNarratives.add(narrative);
+            if (ruleTypes.contains(narrative.Type__c)) ruleNarratives.add(narrative);
         }
         if (ruleNarratives.isEmpty()) return narratives;
 
@@ -71,7 +70,7 @@ public with sharing class DisclaimerLogicalRules {
         List<Narrative__c> kept = new List<Narrative__c>();
         Integer index = 0;
         for (Narrative__c narrative : narratives) {
-            if (narrative.Type__c != LOGICAL_RULE_TYPE || results[index++]) kept.add(narrative);
+            if (!ruleTypes.contains(narrative.Type__c) || results[index++]) kept.add(narrative);
         }
         return kept;
     }
